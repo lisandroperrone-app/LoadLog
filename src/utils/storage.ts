@@ -1,9 +1,11 @@
-import { createEmptyState } from '../data/seedData';
+import { createDefaultSheet, createEmptyState } from '../data/seedData';
 import {
+  DEFAULT_SHEET_ID,
   EntryIconId,
   EquipmentType,
   Exercise,
   ExerciseCategory,
+  TrackerSheet,
   TrackerState,
   WeeklyEntry,
 } from '../types/tracker';
@@ -51,6 +53,10 @@ function normalizeExercises(rawExercises: unknown[]): Exercise[] {
 
       return {
         id: String(item.id ?? `ex-${Date.now().toString(36)}`),
+        sheetId:
+          typeof item.sheetId === 'string' && item.sheetId
+            ? item.sheetId
+            : DEFAULT_SHEET_ID,
         name: String(item.name ?? 'Exercise'),
         category: normalizeCategory(item.category ?? item.split),
         muscle: String(item.muscle ?? ''),
@@ -66,6 +72,20 @@ function normalizeExercises(rawExercises: unknown[]): Exercise[] {
     });
 }
 
+function normalizeSheets(rawSheets: unknown): TrackerSheet[] {
+  if (!Array.isArray(rawSheets) || rawSheets.length === 0) {
+    return [createDefaultSheet()];
+  }
+  const parsed = rawSheets
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .map((item, idx) => ({
+      id: typeof item.id === 'string' && item.id ? item.id : `sheet-${idx + 1}`,
+      name: typeof item.name === 'string' && item.name.trim() ? item.name.trim() : `Hoja ${idx + 1}`,
+      createdAt: typeof item.createdAt === 'string' ? item.createdAt : new Date().toISOString(),
+    }));
+  return parsed.length > 0 ? parsed : [createDefaultSheet()];
+}
+
 function normalizeEntries(rawEntries: unknown[]): WeeklyEntry[] {
   return rawEntries
     .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
@@ -73,23 +93,28 @@ function normalizeEntries(rawEntries: unknown[]): WeeklyEntry[] {
       const legacyWeight = typeof item.weightKg === 'number' ? item.weightKg : 0;
       const minW = typeof item.minWeightKg === 'number' ? item.minWeightKg : legacyWeight;
       const maxW = typeof item.maxWeightKg === 'number' ? item.maxWeightKg : legacyWeight;
-      const rawIcons = Array.isArray(item.icons)
-        ? Array.from(
-            new Set(
-              item.icons.filter(
-                (icon): icon is EntryIconId =>
-                  typeof icon === 'string' && VALID_ICONS.has(icon as EntryIconId)
-              )
+      const parseIconList = (raw: unknown): EntryIconId[] | undefined => {
+        if (!Array.isArray(raw)) return undefined;
+        const cleaned = Array.from(
+          new Set(
+            raw.filter(
+              (icon): icon is EntryIconId =>
+                typeof icon === 'string' && VALID_ICONS.has(icon as EntryIconId)
             )
           )
-        : undefined;
+        );
+        return cleaned.length > 0 ? cleaned : undefined;
+      };
+      const rawMinIcons = parseIconList(item.minIcons);
+      const rawIcons = parseIconList(item.icons);
       return {
         id: String(item.id ?? `${item.exerciseId}__${item.weekId}`),
         exerciseId: String(item.exerciseId ?? ''),
         weekId: String(item.weekId ?? ''),
         minWeightKg: Math.min(minW, maxW),
         maxWeightKg: Math.max(minW, maxW),
-        icons: rawIcons && rawIcons.length > 0 ? rawIcons : undefined,
+        minIcons: rawMinIcons,
+        icons: rawIcons,
         notes: typeof item.notes === 'string' ? item.notes : undefined,
         updatedAt: typeof item.updatedAt === 'string' ? item.updatedAt : new Date().toISOString(),
       };
@@ -105,8 +130,16 @@ export function normalizeTrackerState(parsed: Partial<TrackerState>): TrackerSta
   ) {
     return null;
   }
+  const sheets = normalizeSheets(parsed.sheets);
+  const validSheetIds = new Set(sheets.map((s) => s.id));
+  const fallbackSheetId = sheets[0].id;
+  const exercises = normalizeExercises(parsed.exercises).map((ex) => ({
+    ...ex,
+    sheetId: ex.sheetId && validSheetIds.has(ex.sheetId) ? ex.sheetId : fallbackSheetId,
+  }));
   return {
-    exercises: normalizeExercises(parsed.exercises),
+    sheets,
+    exercises,
     weeks: parsed.weeks,
     entries: normalizeEntries(parsed.entries),
   };
@@ -152,15 +185,21 @@ export function exportMatrixAsCsv(state: TrackerState): void {
     entryMap.set(`${entry.exerciseId}__${entry.weekId}`, entry);
   }
 
+  const sheetNameById = new Map<string, string>();
+  for (const sheet of state.sheets) {
+    sheetNameById.set(sheet.id, sheet.name);
+  }
+
   const headers = [
+    'Sheet',
     'Exercise',
     'Category',
-    'Muscle',
     'Equipment',
     ...state.weeks.map((w) => `${formatShortDate(w.startDate)} (Min-Max kg)`),
   ];
 
   const rows = state.exercises.map((ex) => {
+    const sheetName = sheetNameById.get(ex.sheetId ?? DEFAULT_SHEET_ID) ?? 'Hoja 1';
     const weekCells = state.weeks.map((w) => {
       const entry = entryMap.get(`${ex.id}__${w.id}`);
       if (!entry) return '';
@@ -168,7 +207,7 @@ export function exportMatrixAsCsv(state: TrackerState): void {
       const maxStr = formatWeightValue(entry.maxWeightKg);
       return minStr === maxStr ? minStr : `${minStr}-${maxStr}`;
     });
-    return [ex.name, ex.category, ex.muscle, ex.equipment, ...weekCells].map(escapeCsv).join(',');
+    return [sheetName, ex.name, ex.category, ex.equipment, ...weekCells].map(escapeCsv).join(',');
   });
 
   const csv = [headers.map(escapeCsv).join(','), ...rows].join('\n');

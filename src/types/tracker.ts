@@ -10,8 +10,17 @@ export type EquipmentType = 'Barbell' | 'Dumbbell' | 'Machine' | 'Cable' | 'Body
 
 export type EntryIconId = 'failure' | 'step_regression' | 'next_up' | 'next_down';
 
+export const DEFAULT_SHEET_ID = 'sheet-1';
+
+export interface TrackerSheet {
+  id: string;
+  name: string;
+  createdAt: string;
+}
+
 export interface Exercise {
   id: string;
+  sheetId?: string;
   name: string;
   category: ExerciseCategory;
   muscle: string;
@@ -33,12 +42,14 @@ export interface WeeklyEntry {
   weekId: string;
   minWeightKg: number;
   maxWeightKg: number;
+  minIcons?: EntryIconId[];
   icons?: EntryIconId[];
   notes?: string;
   updatedAt: string;
 }
 
 export interface TrackerState {
+  sheets: TrackerSheet[];
   exercises: Exercise[];
   weeks: WeekColumn[];
   entries: WeeklyEntry[];

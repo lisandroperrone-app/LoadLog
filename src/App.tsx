@@ -8,20 +8,31 @@ import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButto
 import { ProgressionChart } from './components/ProgressionChart';
 import { NavSection, TopBar } from './components/TopBar';
 import { WeeklyMatrix } from './components/WeeklyMatrix';
-import { createEmptyState, createStarterState } from './data/seedData';
+import { createDefaultSheet, createEmptyState, createStarterState } from './data/seedData';
 import { AUTHORIZED_OWNER_EMAIL, auth, googleProvider } from './firebase';
 import {
   createExerciseDoc,
+  createSheetDoc,
   deleteAlternativeDocs,
   deleteEntryDoc,
+  deleteSheetDocs,
+  duplicateSheetDocs,
   promoteAlternativeDocs,
+  renameSheetDoc,
   replaceTrackerStateDocs,
   saveWeeksBatch,
   subscribeToUserTracker,
   updateExerciseNotesDoc,
   upsertEntryDoc,
 } from './services/firestoreTracker';
-import { Exercise, ExerciseCategory, TrackerState, WeeklyEntry } from './types/tracker';
+import {
+  DEFAULT_SHEET_ID,
+  Exercise,
+  ExerciseCategory,
+  TrackerSheet,
+  TrackerState,
+  WeeklyEntry,
+} from './types/tracker';
 import { loadTrackerState, saveTrackerState } from './utils/storage';
 import { addDaysIso, getIsoWeekId, getMondayOfIsoWeek } from './utils/weight';
 
@@ -42,8 +53,10 @@ export default function App() {
   const [syncError, setSyncError] = useState<string | null>(null);
 
   const [activeSection, setActiveSection] = useState<NavSection>('grid');
+  const [activeSheetId, setActiveSheetId] = useState<string>(
+    () => state.sheets[0]?.id ?? DEFAULT_SHEET_ID
+  );
   const [categoryFilter, setCategoryFilter] = useState<ExerciseCategory | 'All'>('All');
-  const [searchQuery, setSearchQuery] = useState('');
   const [selectedExerciseId, setSelectedExerciseId] = useState<string>(
     () => state.exercises[0]?.id ?? ''
   );
@@ -59,6 +72,7 @@ export default function App() {
   const [detailExerciseId, setDetailExerciseId] = useState<string | null>(null);
   const [expandedExerciseIds, setExpandedExerciseIds] = useState<string[]>([]);
 
+  const seededSheetsRef = useRef<Set<string>>(new Set());
   const seededWeeksRef = useRef<Set<string>>(new Set());
   const initialHydratedRef = useRef(false);
 
@@ -92,14 +106,30 @@ export default function App() {
       let resolvedState = nextState;
 
       if (
+        meta.hasSheetsLoaded &&
+        resolvedState.sheets.length === 0 &&
+        !seededSheetsRef.current.has(uid)
+      ) {
+        seededSheetsRef.current.add(uid);
+        const defaultSheet = createDefaultSheet();
+        resolvedState = {
+          ...resolvedState,
+          sheets: [defaultSheet],
+        };
+        void createSheetDoc(uid, defaultSheet, 0).catch(() => {
+          setSyncError('No se pudo inicializar la hoja principal en la nube.');
+        });
+      }
+
+      if (
         meta.hasWeeksLoaded &&
-        nextState.weeks.length === 0 &&
+        resolvedState.weeks.length === 0 &&
         !seededWeeksRef.current.has(uid)
       ) {
         seededWeeksRef.current.add(uid);
         const initialWeeks = createEmptyState().weeks;
         resolvedState = {
-          ...nextState,
+          ...resolvedState,
           weeks: initialWeeks,
         };
         void saveWeeksBatch(uid, initialWeeks).catch(() => {
@@ -114,7 +144,12 @@ export default function App() {
 
       if (!initialHydratedRef.current) {
         initialHydratedRef.current = true;
-        setSelectedExerciseId(resolvedState.exercises[0]?.id ?? '');
+        const initialSheetId = resolvedState.sheets[0]?.id ?? DEFAULT_SHEET_ID;
+        setActiveSheetId(initialSheetId);
+        const firstInSheet = resolvedState.exercises.find(
+          (ex) => (ex.sheetId ?? DEFAULT_SHEET_ID) === initialSheetId
+        );
+        setSelectedExerciseId(firstInSheet?.id ?? '');
         setActiveWeekId(getDefaultActiveWeekId(resolvedState));
       }
     });
@@ -124,12 +159,27 @@ export default function App() {
 
   useEffect(() => {
     if (
-      state.exercises.length > 0 &&
-      !state.exercises.some((ex) => ex.id === selectedExerciseId)
+      state.sheets.length > 0 &&
+      !state.sheets.some((sheet) => sheet.id === activeSheetId)
     ) {
-      setSelectedExerciseId(state.exercises[0].id);
+      setActiveSheetId(state.sheets[0].id);
     }
-  }, [state.exercises, selectedExerciseId]);
+  }, [state.sheets, activeSheetId]);
+
+  const sheetExercises = state.exercises.filter(
+    (ex) => (ex.sheetId ?? DEFAULT_SHEET_ID) === activeSheetId
+  );
+
+  useEffect(() => {
+    if (
+      sheetExercises.length > 0 &&
+      !sheetExercises.some((ex) => ex.id === selectedExerciseId)
+    ) {
+      setSelectedExerciseId(sheetExercises[0].id);
+    } else if (sheetExercises.length === 0 && selectedExerciseId !== '') {
+      setSelectedExerciseId('');
+    }
+  }, [sheetExercises, selectedExerciseId]);
 
   useEffect(() => {
     if (
@@ -259,7 +309,10 @@ export default function App() {
   };
 
   const handleAddExercise = (input: Omit<Exercise, 'id' | 'createdAt'>) => {
-    const created = createExerciseRecord(input);
+    const created = createExerciseRecord({
+      ...input,
+      sheetId: input.sheetId ?? activeSheetId,
+    });
     const nextOrderIndex = state.exercises.length;
     setState((prev) => ({
       ...prev,
@@ -406,11 +459,177 @@ export default function App() {
     });
   };
 
+  const handleCreateSheet = () => {
+    if (!user || !isAuthorized) return;
+    const existingNames = new Set(state.sheets.map((s) => s.name.trim().toLowerCase()));
+    let num = state.sheets.length + 1;
+    let candidate = `Hoja ${num}`;
+    while (existingNames.has(candidate.toLowerCase())) {
+      num += 1;
+      candidate = `Hoja ${num}`;
+    }
+
+    const newSheet: TrackerSheet = {
+      id: `sheet-${Date.now().toString(36)}`,
+      name: candidate,
+      createdAt: new Date().toISOString(),
+    };
+    const nextOrderIndex = state.sheets.length;
+
+    setState((prev) => ({
+      ...prev,
+      sheets: [...prev.sheets, newSheet],
+    }));
+    setActiveSheetId(newSheet.id);
+    setSelectedExerciseId('');
+
+    void createSheetDoc(user.uid, newSheet, nextOrderIndex).catch(() => {
+      setSyncError('Error al crear la hoja en la nube.');
+    });
+  };
+
+  const handleRenameSheet = (sheetId: string, name: string) => {
+    if (!user || !isAuthorized) return;
+    const trimmed = name.trim().slice(0, 60);
+    if (!trimmed) return;
+
+    setState((prev) => ({
+      ...prev,
+      sheets: prev.sheets.map((s) => (s.id === sheetId ? { ...s, name: trimmed } : s)),
+    }));
+
+    void renameSheetDoc(user.uid, sheetId, trimmed).catch(() => {
+      setSyncError('Error al renombrar la hoja en la nube.');
+    });
+  };
+
+  const handleDuplicateSheet = (sheetId: string) => {
+    if (!user || !isAuthorized) return;
+    const sourceSheet = state.sheets.find((s) => s.id === sheetId);
+    if (!sourceSheet) return;
+
+    const existingNames = new Set(state.sheets.map((s) => s.name.trim().toLowerCase()));
+    let copyName = `${sourceSheet.name} (copia)`.slice(0, 60);
+    let copyIdx = 2;
+    while (existingNames.has(copyName.toLowerCase())) {
+      const suffix = ` (copia ${copyIdx})`;
+      copyName = `${sourceSheet.name.slice(0, Math.max(1, 60 - suffix.length))}${suffix}`;
+      copyIdx += 1;
+    }
+
+    const nowIso = new Date().toISOString();
+    const stamp = Date.now().toString(36);
+    const newSheetId = `sheet-${stamp}`;
+    const newSheet: TrackerSheet = {
+      id: newSheetId,
+      name: copyName,
+      createdAt: nowIso,
+    };
+
+    const sourceExercises = state.exercises.filter(
+      (ex) => (ex.sheetId ?? DEFAULT_SHEET_ID) === sheetId
+    );
+    const idMap = new Map<string, string>();
+    sourceExercises.forEach((ex, idx) => {
+      const prefix = ex.id.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 60) || 'ex';
+      idMap.set(ex.id, `${prefix}-c${idx}-${stamp}`);
+    });
+
+    const clonedExercises: Exercise[] = sourceExercises.map((ex) => ({
+      ...ex,
+      id: idMap.get(ex.id)!,
+      sheetId: newSheetId,
+      parentExerciseId: ex.parentExerciseId
+        ? idMap.get(ex.parentExerciseId)
+        : undefined,
+      createdAt: nowIso,
+    }));
+
+    const clonedEntries: WeeklyEntry[] = state.entries
+      .filter((en) => idMap.has(en.exerciseId))
+      .map((en) => {
+        const nextExId = idMap.get(en.exerciseId)!;
+        return {
+          ...en,
+          id: `${nextExId}__${en.weekId}`,
+          exerciseId: nextExId,
+          updatedAt: nowIso,
+        };
+      });
+
+    const nextSheetOrderIndex = state.sheets.length;
+    const nextExerciseOrderIndex = state.exercises.length;
+
+    setState((prev) => ({
+      ...prev,
+      sheets: [...prev.sheets, newSheet],
+      exercises: [...prev.exercises, ...clonedExercises],
+      entries: [...prev.entries, ...clonedEntries],
+    }));
+    setActiveSheetId(newSheetId);
+    setSelectedExerciseId(clonedExercises[0]?.id ?? '');
+
+    void duplicateSheetDocs(
+      user.uid,
+      newSheet,
+      nextSheetOrderIndex,
+      clonedExercises,
+      nextExerciseOrderIndex,
+      clonedEntries
+    ).catch(() => {
+      setSyncError('Error al duplicar la hoja en la nube.');
+    });
+  };
+
+  const handleDeleteSheet = (sheetId: string) => {
+    if (!user || !isAuthorized) return;
+    if (state.sheets.length <= 1) return;
+
+    const remainingSheets = state.sheets.filter((s) => s.id !== sheetId);
+    if (remainingSheets.length === 0) return;
+
+    const exerciseIdsToDelete = state.exercises
+      .filter((ex) => (ex.sheetId ?? DEFAULT_SHEET_ID) === sheetId)
+      .map((ex) => ex.id);
+    const deleteExSet = new Set(exerciseIdsToDelete);
+    const entryIdsToDelete = state.entries
+      .filter((en) => deleteExSet.has(en.exerciseId))
+      .map((en) => en.id);
+
+    setState((prev) => ({
+      ...prev,
+      sheets: prev.sheets.filter((s) => s.id !== sheetId),
+      exercises: prev.exercises.filter((ex) => !deleteExSet.has(ex.id)),
+      entries: prev.entries.filter((en) => !deleteExSet.has(en.exerciseId)),
+    }));
+
+    if (activeSheetId === sheetId) {
+      setActiveSheetId(remainingSheets[0].id);
+    }
+    if (detailExerciseId && deleteExSet.has(detailExerciseId)) {
+      setDetailExerciseId(null);
+    }
+
+    void deleteSheetDocs(
+      user.uid,
+      sheetId,
+      exerciseIdsToDelete,
+      entryIdsToDelete
+    ).catch(() => {
+      setSyncError('Error al eliminar la hoja en la nube.');
+    });
+  };
+
   const handleReplaceState = (next: TrackerState) => {
     if (!user || !isAuthorized) return;
     const previous = state;
+    const nextSheetId = next.sheets[0]?.id ?? DEFAULT_SHEET_ID;
     setState(next);
-    setSelectedExerciseId(next.exercises[0]?.id ?? '');
+    setActiveSheetId(nextSheetId);
+    const firstInSheet = next.exercises.find(
+      (ex) => (ex.sheetId ?? DEFAULT_SHEET_ID) === nextSheetId
+    );
+    setSelectedExerciseId(firstInSheet?.id ?? '');
     setActiveWeekId(getDefaultActiveWeekId(next));
 
     void replaceTrackerStateDocs(user.uid, previous, next).catch(() => {
@@ -548,13 +767,18 @@ export default function App() {
         ) : (
           <>
             <WeeklyMatrix
-              exercises={state.exercises}
+              sheets={state.sheets}
+              activeSheetId={activeSheetId}
+              onSelectSheet={setActiveSheetId}
+              onCreateSheet={handleCreateSheet}
+              onRenameSheet={handleRenameSheet}
+              onDuplicateSheet={handleDuplicateSheet}
+              onDeleteSheet={handleDeleteSheet}
+              exercises={sheetExercises}
               weeks={state.weeks}
               entries={state.entries}
               categoryFilter={categoryFilter}
               onChangeCategoryFilter={setCategoryFilter}
-              searchQuery={searchQuery}
-              onChangeSearchQuery={setSearchQuery}
               selectedExerciseId={selectedExerciseId}
               onSelectExercise={(id) => {
                 setSelectedExerciseId(id);
@@ -588,7 +812,7 @@ export default function App() {
             />
 
             <ProgressionChart
-              exercises={state.exercises}
+              exercises={sheetExercises}
               weeks={state.weeks}
               entries={state.entries}
               selectedExerciseId={selectedExerciseId}
@@ -648,7 +872,7 @@ export default function App() {
       <LogWeightModal
         isOpen={logModal.isOpen}
         onClose={() => setLogModal({ isOpen: false })}
-        exercises={state.exercises}
+        exercises={sheetExercises}
         weeks={state.weeks}
         entries={state.entries}
         initialExerciseId={logModal.exerciseId}

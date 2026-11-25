@@ -75,7 +75,7 @@ export function ExerciseDetailModal({
               {exercise.name}
             </h2>
             <p className="text-xs sm:text-sm text-slate-500 mt-0.5 truncate">
-              {exercise.category} · {exercise.muscle} · {exercise.equipment}
+              {exercise.category} · {exercise.equipment}
             </p>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">

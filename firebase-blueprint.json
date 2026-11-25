@@ -1,10 +1,50 @@
 {
   "entities": {
+    "Sheet": {
+      "title": "Sheet",
+      "description": "A worksheet tab grouping exercises and their weekly weights.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Display name of the sheet."
+        },
+        "orderIndex": {
+          "type": "number",
+          "description": "Display sort index in the sheet tab bar."
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the owning user."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["name", "orderIndex", "ownerId", "createdAt", "updatedAt"]
+    },
     "Exercise": {
       "title": "Exercise",
       "description": "A gym exercise or alternative lift tracked week-by-week in kg.",
       "type": "object",
       "properties": {
+        "sheetId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Sheet ID this exercise belongs to (defaults to sheet-1)."
+        },
         "name": {
           "type": "string",
           "minLength": 1,
@@ -123,9 +163,13 @@
           "type": "number",
           "description": "Maximum weight logged for the week in kg."
         },
+        "minIcons": {
+          "type": "array",
+          "description": "Optional status markers for minimum weight (failure, step_regression, next_up, next_down)."
+        },
         "icons": {
           "type": "array",
-          "description": "Optional status markers (failure, step_regression, next_up, next_down)."
+          "description": "Optional status markers for maximum weight (failure, step_regression, next_up, next_down)."
         },
         "notes": {
           "type": "string",
@@ -161,6 +205,10 @@
     }
   },
   "firestore": {
+    "/users/{userId}/sheets/{sheetId}": {
+      "schema": { "$ref": "#/entities/Sheet" },
+      "description": "Private worksheet tabs belonging to the authenticated owner."
+    },
     "/users/{userId}/exercises/{exerciseId}": {
       "schema": { "$ref": "#/entities/Exercise" },
       "description": "Private exercises and alternative lifts belonging to the authenticated owner."

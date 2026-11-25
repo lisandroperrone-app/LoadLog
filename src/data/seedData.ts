@@ -1,5 +1,20 @@
-import { Exercise, TrackerState, WeekColumn, WeeklyEntry } from '../types/tracker';
+import {
+  DEFAULT_SHEET_ID,
+  Exercise,
+  TrackerSheet,
+  TrackerState,
+  WeekColumn,
+  WeeklyEntry,
+} from '../types/tracker';
 import { addDaysIso, getIsoWeekId, getMondayOfIsoWeek } from '../utils/weight';
+
+export function createDefaultSheet(): TrackerSheet {
+  return {
+    id: DEFAULT_SHEET_ID,
+    name: 'Hoja 1',
+    createdAt: new Date().toISOString(),
+  };
+}
 
 const CYCLE_START_MONDAY = '2026-09-28';
 
@@ -182,7 +197,8 @@ export function createStarterState(): TrackerState {
   });
 
   return {
-    exercises: STARTER_EXERCISES,
+    sheets: [createDefaultSheet()],
+    exercises: STARTER_EXERCISES.map((ex) => ({ ...ex, sheetId: DEFAULT_SHEET_ID })),
     weeks,
     entries,
   };
@@ -193,6 +209,7 @@ export function createEmptyState(): TrackerState {
   const currentMonday = getMondayOfIsoWeek(new Date());
   const weeks = buildWeeks(8, currentMonday);
   return {
+    sheets: [createDefaultSheet()],
     exercises: [],
     weeks,
     entries: [],

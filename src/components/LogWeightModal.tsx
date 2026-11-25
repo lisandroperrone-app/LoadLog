@@ -54,8 +54,9 @@ export function LogWeightModal({
   const [weekId, setWeekId] = useState<string>('');
   const [minWeightInput, setMinWeightInput] = useState<string>('');
   const [maxWeightInput, setMaxWeightInput] = useState<string>('');
+  const [selectedMinIcons, setSelectedMinIcons] = useState<EntryIconId[]>([]);
   const [selectedIcons, setSelectedIcons] = useState<EntryIconId[]>([]);
-  const [iconMenuOpen, setIconMenuOpen] = useState(false);
+  const [activeIconMenu, setActiveIconMenu] = useState<'min' | 'max' | null>(null);
   const [savedNote, setSavedNote] = useState<string>('');
   const [noteDraft, setNoteDraft] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string>('');
@@ -63,10 +64,10 @@ export function LogWeightModal({
   const [creatingExercise, setCreatingExercise] = useState(false);
   const [newExName, setNewExName] = useState('');
   const [newExCategory, setNewExCategory] = useState<ExerciseCategory>('Chest');
-  const [newExMuscle, setNewExMuscle] = useState('');
   const [newExEquipment, setNewExEquipment] = useState<EquipmentType>('Barbell');
 
-  const iconDropdownRef = useRef<HTMLDivElement | null>(null);
+  const minIconDropdownRef = useRef<HTMLDivElement | null>(null);
+  const maxIconDropdownRef = useRef<HTMLDivElement | null>(null);
   const wasOpenRef = useRef(false);
 
   useEffect(() => {
@@ -82,18 +83,16 @@ export function LogWeightModal({
     const isCreateMode =
       Boolean(initialCreateExercise) || Boolean(initialParentExercise) || exercises.length === 0;
     setCreatingExercise(isCreateMode);
-    setIconMenuOpen(false);
+    setActiveIconMenu(null);
     setErrorMsg('');
 
     if (initialParentExercise) {
       setNewExName('');
       setNewExCategory(initialParentExercise.category);
-      setNewExMuscle(initialParentExercise.muscle);
       setNewExEquipment(initialParentExercise.equipment);
     } else if (initialCreateExercise) {
       setNewExName('');
       setNewExCategory('Chest');
-      setNewExMuscle('');
       setNewExEquipment('Barbell');
     }
 
@@ -128,12 +127,14 @@ export function LogWeightModal({
     if (existing) {
       setMinWeightInput(formatWeightValue(existing.minWeightKg));
       setMaxWeightInput(formatWeightValue(existing.maxWeightKg));
+      setSelectedMinIcons(existing.minIcons ?? []);
       setSelectedIcons(existing.icons ?? []);
       setSavedNote(existing.notes ?? '');
       setNoteDraft('');
     } else {
       setMinWeightInput('');
       setMaxWeightInput('');
+      setSelectedMinIcons([]);
       setSelectedIcons([]);
       setSavedNote('');
       setNoteDraft('');
@@ -144,8 +145,8 @@ export function LogWeightModal({
     if (!isOpen) return;
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (iconMenuOpen) {
-          setIconMenuOpen(false);
+        if (activeIconMenu) {
+          setActiveIconMenu(null);
         } else {
           onClose();
         }
@@ -153,31 +154,40 @@ export function LogWeightModal({
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [isOpen, iconMenuOpen, onClose]);
+  }, [isOpen, activeIconMenu, onClose]);
 
   useEffect(() => {
-    if (!iconMenuOpen) return;
+    if (!activeIconMenu) return;
     const handleOutside = (e: MouseEvent) => {
-      if (iconDropdownRef.current && !iconDropdownRef.current.contains(e.target as Node)) {
-        setIconMenuOpen(false);
+      const target = e.target as Node;
+      const insideMin = minIconDropdownRef.current?.contains(target);
+      const insideMax = maxIconDropdownRef.current?.contains(target);
+      if (!insideMin && !insideMax) {
+        setActiveIconMenu(null);
       }
     };
     document.addEventListener('mousedown', handleOutside);
     return () => document.removeEventListener('mousedown', handleOutside);
-  }, [iconMenuOpen]);
+  }, [activeIconMenu]);
 
   if (!isOpen) return null;
 
   const existingEntry = entries.find(
     (e) => e.exerciseId === exerciseId && e.weekId === weekId
   );
+  const selectedExercise = exercises.find((e) => e.id === exerciseId) ?? null;
 
-  const toggleIcon = (id: EntryIconId) => {
-    setSelectedIcons((prev) => {
+  const toggleIcon = (target: 'min' | 'max', id: EntryIconId) => {
+    const updater = (prev: EntryIconId[]) => {
       const exists = prev.includes(id);
       const nextSet = new Set(exists ? prev.filter((item) => item !== id) : [...prev, id]);
       return ENTRY_ICON_OPTIONS.map((opt) => opt.id).filter((optId) => nextSet.has(optId));
-    });
+    };
+    if (target === 'min') {
+      setSelectedMinIcons(updater);
+    } else {
+      setSelectedIcons(updater);
+    }
   };
 
   const handleNoteKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -203,13 +213,12 @@ export function LogWeightModal({
     const created = onQuickCreateExercise({
       name: newExName.trim(),
       category: newExCategory,
-      muscle: newExMuscle.trim() || newExCategory,
+      muscle: '',
       equipment: newExEquipment,
       stepIncrementKg: 2.5,
       parentExerciseId: initialParentExercise?.id,
     });
     setNewExName('');
-    setNewExMuscle('');
     setErrorMsg('');
 
     if (initialParentExercise) {
@@ -252,10 +261,113 @@ export function LogWeightModal({
       weekId,
       minWeightKg: Math.round(parsedMin * 100) / 100,
       maxWeightKg: Math.round(parsedMax * 100) / 100,
+      minIcons: selectedMinIcons.length > 0 ? selectedMinIcons : undefined,
       icons: selectedIcons.length > 0 ? selectedIcons : undefined,
       notes: finalNote || undefined,
     });
     onClose();
+  };
+
+  const renderIconSelector = (
+    target: 'min' | 'max',
+    selectedList: EntryIconId[],
+    dropdownRef: React.RefObject<HTMLDivElement | null>
+  ) => {
+    const isOpenMenu = activeIconMenu === target;
+    return (
+      <div className="relative shrink-0" ref={dropdownRef}>
+        <button
+          type="button"
+          onClick={() => setActiveIconMenu((prev) => (prev === target ? null : target))}
+          aria-haspopup="listbox"
+          aria-expanded={isOpenMenu}
+          aria-label={
+            target === 'min'
+              ? 'Seleccionar Obs. para peso mínimo'
+              : 'Seleccionar Obs. para peso máximo'
+          }
+          className={`min-h-[46px] px-2.5 rounded-xl border bg-white flex items-center gap-1.5 transition-colors cursor-pointer ${
+            isOpenMenu
+              ? 'border-orange-600 ring-1 ring-orange-600/20'
+              : 'border-slate-300 hover:border-slate-400 hover:bg-slate-50'
+          }`}
+        >
+          {selectedList.length > 0 ? (
+            <span className="flex items-center gap-1">
+              {selectedList.map((iconId) => {
+                const opt = ENTRY_ICON_MAP.get(iconId);
+                if (!opt) return null;
+                const IconComp = opt.Icon;
+                return (
+                  <IconComp
+                    key={iconId}
+                    className={`w-4 h-4 ${opt.colorClass}`}
+                    aria-hidden="true"
+                  />
+                );
+              })}
+            </span>
+          ) : (
+            <span className="text-xs font-medium text-slate-500 whitespace-nowrap">
+              Obs.
+            </span>
+          )}
+          <ChevronDown
+            className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
+              isOpenMenu ? 'rotate-180' : ''
+            }`}
+            aria-hidden="true"
+          />
+        </button>
+
+        {isOpenMenu && (
+          <div
+            role="listbox"
+            aria-multiselectable="true"
+            aria-label={
+              target === 'min' ? 'Obs. del peso mínimo' : 'Obs. del peso máximo'
+            }
+            className="absolute right-0 mt-1.5 w-56 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 z-40"
+          >
+            {ENTRY_ICON_OPTIONS.map((opt) => {
+              const selected = selectedList.includes(opt.id);
+              const IconComp = opt.Icon;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="option"
+                  aria-selected={selected}
+                  onClick={() => toggleIcon(target, opt.id)}
+                  className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2.5 transition-colors cursor-pointer ${
+                    selected
+                      ? 'bg-orange-50/70 text-slate-900 font-medium'
+                      : 'text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <IconComp
+                      className={`w-4 h-4 shrink-0 ${opt.colorClass}`}
+                      aria-hidden="true"
+                    />
+                    <span className="truncate">{opt.label}</span>
+                  </span>
+                  <span
+                    className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                      selected
+                        ? 'bg-slate-900 border-slate-900 text-white'
+                        : 'border-slate-300 bg-white'
+                    }`}
+                  >
+                    {selected && <Check className="w-3 h-3" aria-hidden="true" />}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -268,23 +380,26 @@ export function LogWeightModal({
       aria-modal="true"
       aria-labelledby="log-modal-title"
     >
-      <div className="w-full sm:max-w-lg bg-white border border-slate-200 rounded-t-3xl sm:rounded-2xl shadow-xl overflow-visible max-h-[92vh] flex flex-col">
+      <div className="w-full sm:max-w-xl bg-white border border-slate-200 rounded-t-3xl sm:rounded-2xl shadow-xl overflow-visible max-h-[92vh] flex flex-col">
         <div className="sm:hidden w-10 h-1.5 bg-slate-300 rounded-full mx-auto mt-3" />
 
         <div className="px-5 sm:px-6 pt-4 sm:pt-5 pb-4 border-b border-slate-200 flex items-center justify-between gap-4">
-          <div>
-            <h2 id="log-modal-title" className="font-display text-lg font-semibold text-slate-900">
+          <div className="min-w-0">
+            <h2 id="log-modal-title" className="font-display text-lg font-semibold text-slate-900 truncate">
               {creatingExercise
                 ? initialParentExercise
                   ? 'Nueva alternativa'
                   : 'New Exercise'
-                : existingEntry
-                ? 'Update Weekly Weights'
-                : 'Log Weekly Weights'}
+                : selectedExercise?.name ?? 'Weights'}
             </h2>
             {creatingExercise && initialParentExercise && (
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-500 mt-0.5 truncate">
                 Alternativa para {initialParentExercise.name}
+              </p>
+            )}
+            {!creatingExercise && selectedExercise && (
+              <p className="text-xs text-slate-500 mt-0.5 truncate">
+                {selectedExercise.category} · {selectedExercise.equipment}
               </p>
             )}
           </div>
@@ -347,19 +462,6 @@ export function LogWeightModal({
                   </select>
                 </div>
               </div>
-              <div>
-                <label htmlFor="quick-ex-muscle" className="block text-xs font-medium text-slate-700 mb-1">
-                  Target Muscle
-                </label>
-                <input
-                  id="quick-ex-muscle"
-                  type="text"
-                  value={newExMuscle}
-                  onChange={(e) => setNewExMuscle(e.target.value)}
-                  placeholder="e.g. Quads & Glutes"
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-orange-600"
-                />
-              </div>
               {errorMsg && (
                 <p role="alert" className="text-xs font-medium text-red-600">
                   {errorMsg}
@@ -374,66 +476,49 @@ export function LogWeightModal({
             </form>
           ) : (
             <form id="log-weight-form" onSubmit={handleSubmit} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label htmlFor="modal-exercise" className="block text-xs font-medium text-slate-700 mb-1">
-                    Exercise
-                  </label>
-                  <select
-                    id="modal-exercise"
-                    value={exerciseId}
-                    onChange={(e) => setExerciseId(e.target.value)}
-                    className="w-full min-h-[42px] px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-orange-600"
-                  >
-                    {exercises.map((ex) => (
-                      <option key={ex.id} value={ex.id}>
-                        {ex.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label htmlFor="modal-week" className="block text-xs font-medium text-slate-700 mb-1">
-                    Week
-                  </label>
-                  <select
-                    id="modal-week"
-                    value={weekId}
-                    onChange={(e) => setWeekId(e.target.value)}
-                    className="w-full min-h-[42px] px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-orange-600"
-                  >
-                    {weeks.map((wk) => (
-                      <option key={wk.id} value={wk.id}>
-                        {formatShortDate(wk.startDate)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              <div>
+                <label htmlFor="modal-week" className="block text-xs font-medium text-slate-700 mb-1">
+                  Week
+                </label>
+                <select
+                  id="modal-week"
+                  value={weekId}
+                  onChange={(e) => setWeekId(e.target.value)}
+                  className="w-full min-h-[42px] px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-orange-600"
+                >
+                  {weeks.map((wk) => (
+                    <option key={wk.id} value={wk.id}>
+                      {formatShortDate(wk.startDate)}
+                    </option>
+                  ))}
+                </select>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5 items-end">
-                <div className="sm:col-span-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
+                <div>
                   <label htmlFor="modal-min-weight" className="block text-xs font-medium text-slate-700 mb-1">
                     Min Weight (kg)
                   </label>
-                  <input
-                    id="modal-min-weight"
-                    type="number"
-                    step="any"
-                    min="0"
-                    inputMode="decimal"
-                    value={minWeightInput}
-                    onChange={(e) => {
-                      setMinWeightInput(e.target.value);
-                      setErrorMsg('');
-                    }}
-                    placeholder="0"
-                    className="w-full min-h-[46px] px-3.5 py-2.5 font-mono tabular-nums text-lg font-semibold text-slate-900 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-orange-600"
-                  />
+                  <div className="flex items-stretch gap-2">
+                    <input
+                      id="modal-min-weight"
+                      type="number"
+                      step="any"
+                      min="0"
+                      inputMode="decimal"
+                      value={minWeightInput}
+                      onChange={(e) => {
+                        setMinWeightInput(e.target.value);
+                        setErrorMsg('');
+                      }}
+                      placeholder="0"
+                      className="flex-1 min-w-0 min-h-[46px] px-3.5 py-2.5 font-mono tabular-nums text-lg font-semibold text-slate-900 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-orange-600"
+                    />
+                    {renderIconSelector('min', selectedMinIcons, minIconDropdownRef)}
+                  </div>
                 </div>
 
-                <div className="sm:col-span-7">
+                <div>
                   <label htmlFor="modal-max-weight" className="block text-xs font-medium text-slate-700 mb-1">
                     Max Weight (kg)
                   </label>
@@ -453,93 +538,7 @@ export function LogWeightModal({
                       autoFocus
                       className="flex-1 min-w-0 min-h-[46px] px-3.5 py-2.5 font-mono tabular-nums text-lg font-semibold text-slate-900 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-orange-600"
                     />
-
-                    <div className="relative shrink-0" ref={iconDropdownRef}>
-                      <button
-                        type="button"
-                        onClick={() => setIconMenuOpen((open) => !open)}
-                        aria-haspopup="listbox"
-                        aria-expanded={iconMenuOpen}
-                        aria-label="Seleccionar íconos"
-                        className={`min-h-[46px] px-2.5 rounded-xl border bg-white flex items-center gap-1.5 transition-colors cursor-pointer ${
-                          iconMenuOpen
-                            ? 'border-orange-600 ring-1 ring-orange-600/20'
-                            : 'border-slate-300 hover:border-slate-400 hover:bg-slate-50'
-                        }`}
-                      >
-                        {selectedIcons.length > 0 ? (
-                          <span className="flex items-center gap-1">
-                            {selectedIcons.map((iconId) => {
-                              const opt = ENTRY_ICON_MAP.get(iconId);
-                              if (!opt) return null;
-                              const IconComp = opt.Icon;
-                              return (
-                                <IconComp
-                                  key={iconId}
-                                  className={`w-4 h-4 ${opt.colorClass}`}
-                                  aria-hidden="true"
-                                />
-                              );
-                            })}
-                          </span>
-                        ) : (
-                          <span className="text-xs font-medium text-slate-500 whitespace-nowrap">
-                            Íconos
-                          </span>
-                        )}
-                        <ChevronDown
-                          className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
-                            iconMenuOpen ? 'rotate-180' : ''
-                          }`}
-                          aria-hidden="true"
-                        />
-                      </button>
-
-                      {iconMenuOpen && (
-                        <div
-                          role="listbox"
-                          aria-multiselectable="true"
-                          aria-label="Íconos de la celda"
-                          className="absolute right-0 mt-1.5 w-60 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 z-40"
-                        >
-                          {ENTRY_ICON_OPTIONS.map((opt) => {
-                            const selected = selectedIcons.includes(opt.id);
-                            const IconComp = opt.Icon;
-                            return (
-                              <button
-                                key={opt.id}
-                                type="button"
-                                role="option"
-                                aria-selected={selected}
-                                onClick={() => toggleIcon(opt.id)}
-                                className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2.5 transition-colors cursor-pointer ${
-                                  selected
-                                    ? 'bg-orange-50/70 text-slate-900 font-medium'
-                                    : 'text-slate-700 hover:bg-slate-50'
-                                }`}
-                              >
-                                <span className="flex items-center gap-2.5 min-w-0">
-                                  <IconComp
-                                    className={`w-4 h-4 shrink-0 ${opt.colorClass}`}
-                                    aria-hidden="true"
-                                  />
-                                  <span className="truncate">{opt.label}</span>
-                                </span>
-                                <span
-                                  className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
-                                    selected
-                                      ? 'bg-slate-900 border-slate-900 text-white'
-                                      : 'border-slate-300 bg-white'
-                                  }`}
-                                >
-                                  {selected && <Check className="w-3 h-3" aria-hidden="true" />}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
+                    {renderIconSelector('max', selectedIcons, maxIconDropdownRef)}
                   </div>
                 </div>
               </div>

@@ -47,11 +47,6 @@ export function ProgressionChart({
     })
     .filter((p): p is NonNullable<typeof p> => p !== null);
 
-  const allTimeBestMaxKg = points.reduce(
-    (max, p) => Math.max(max, p.entry.maxWeightKg),
-    0
-  );
-
   return (
     <section id="progress" aria-labelledby="progress-heading" className="space-y-4">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -89,7 +84,7 @@ export function ProgressionChart({
             {selectedExercise.name}
           </div>
           <div className="text-xs text-slate-500 mt-0.5">
-            {selectedExercise.category} · {selectedExercise.muscle} · {selectedExercise.equipment}
+            {selectedExercise.category} · {selectedExercise.equipment}
           </div>
         </div>
 
@@ -121,9 +116,6 @@ export function ProgressionChart({
                   const deltaMaxKg = prevPt
                     ? pt.entry.maxWeightKg - prevPt.entry.maxWeightKg
                     : null;
-                  const isPR =
-                    allTimeBestMaxKg > 0 &&
-                    pt.entry.maxWeightKg >= allTimeBestMaxKg - 0.01;
 
                   return (
                     <tr key={pt.week.id} className="hover:bg-slate-50/70">
@@ -133,16 +125,30 @@ export function ProgressionChart({
                         </span>
                       </td>
                       <td className="px-4 py-2.5 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
-                        {formatWeightKg(pt.entry.minWeightKg)}
+                        <span className="inline-flex items-center justify-end gap-1.5">
+                          {pt.entry.minIcons && pt.entry.minIcons.length > 0 && (
+                            <span className="inline-flex items-center gap-0.5">
+                              {pt.entry.minIcons.map((iconId) => {
+                                const opt = ENTRY_ICON_MAP.get(iconId);
+                                if (!opt) return null;
+                                const IconComp = opt.Icon;
+                                return (
+                                  <span key={iconId} title={opt.label} aria-label={opt.label}>
+                                    <IconComp
+                                      className={`w-3.5 h-3.5 ${opt.colorClass}`}
+                                      aria-hidden="true"
+                                    />
+                                  </span>
+                                );
+                              })}
+                            </span>
+                          )}
+                          <span>{formatWeightKg(pt.entry.minWeightKg)}</span>
+                        </span>
                       </td>
                       <td className="px-4 py-2.5 text-right font-mono tabular-nums font-semibold text-slate-900 whitespace-nowrap">
                         <span className="inline-flex items-center justify-end gap-1.5">
-                          <span>
-                            {isPR && (
-                              <span className="text-[11px] font-semibold text-orange-600 mr-1.5">PR</span>
-                            )}
-                            {formatWeightKg(pt.entry.maxWeightKg)}
-                          </span>
+                          <span>{formatWeightKg(pt.entry.maxWeightKg)}</span>
                           {pt.entry.icons && pt.entry.icons.length > 0 && (
                             <span className="inline-flex items-center gap-0.5">
                               {pt.entry.icons.map((iconId) => {

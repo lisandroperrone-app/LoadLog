@@ -28,6 +28,33 @@ service cloud.firestore {
         && request.auth.token.email == 'lisandroperrone@gmail.com';
     }
 
+    function isValidSheet(data, userId) {
+      return data.keys().hasAll([
+          'name',
+          'orderIndex',
+          'ownerId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name',
+          'orderIndex',
+          'ownerId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 60
+        && data.orderIndex is number
+        && data.orderIndex >= 0
+        && data.orderIndex <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidExercise(data, userId) {
       return data.keys().hasAll([
           'name',
@@ -41,6 +68,7 @@ service cloud.firestore {
           'updatedAt'
         ])
         && data.keys().hasOnly([
+          'sheetId',
           'name',
           'category',
           'muscle',
@@ -55,6 +83,10 @@ service cloud.firestore {
         ])
         && isValidId(data.ownerId)
         && data.ownerId == userId
+        && (!('sheetId' in data) || (
+          isValidId(data.sheetId)
+          && existsAfter(/databases/$(database)/documents/users/$(userId)/sheets/$(data.sheetId))
+        ))
         && data.name is string
         && data.name.size() >= 1
         && data.name.size() <= 120
@@ -110,6 +142,7 @@ service cloud.firestore {
           'ownerId',
           'createdAt',
           'updatedAt',
+          'minIcons',
           'icons',
           'notes'
         ])
@@ -123,6 +156,11 @@ service cloud.firestore {
         && data.maxWeightKg is number
         && data.maxWeightKg >= data.minWeightKg
         && data.maxWeightKg <= 2000
+        && (!('minIcons' in data) || (
+          data.minIcons is list
+          && data.minIcons.size() <= 4
+          && data.minIcons.hasOnly(['failure', 'step_regression', 'next_up', 'next_down'])
+        ))
         && (!('icons' in data) || (
           data.icons is list
           && data.icons.size() <= 4
@@ -136,6 +174,28 @@ service cloud.firestore {
         && data.updatedAt is timestamp
         && existsAfter(/databases/$(database)/documents/users/$(userId)/exercises/$(data.exerciseId))
         && existsAfter(/databases/$(database)/documents/users/$(userId)/weeks/$(data.weekId));
+    }
+
+    match /users/{userId}/sheets/{sheetId} {
+      allow get: if isAuthorizedOwner(userId) && isValidId(sheetId);
+      allow list: if isAuthorizedOwner(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner(userId)
+        && isValidId(sheetId)
+        && isValidSheet(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAuthorizedOwner(userId)
+        && isValidId(sheetId)
+        && isValidSheet(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'orderIndex',
+          'updatedAt'
+        ]);
+      allow delete: if isAuthorizedOwner(userId) && isValidId(sheetId);
     }
 
     match /users/{userId}/exercises/{exerciseId} {
@@ -156,6 +216,7 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'updatedAt'])
           || incoming().diff(existing()).affectedKeys().hasOnly(['parentExerciseId', 'orderIndex', 'updatedAt'])
           || incoming().diff(existing()).affectedKeys().hasOnly([
+            'sheetId',
             'name',
             'category',
             'muscle',
@@ -200,6 +261,7 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'minWeightKg',
           'maxWeightKg',
+          'minIcons',
           'icons',
           'notes',
           'updatedAt'
