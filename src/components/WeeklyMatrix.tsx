@@ -258,67 +258,32 @@ export function WeeklyMatrix({
     return null;
   };
 
-  const renderActiveEdgeFeathers = (rowTone: 'white' | 'slate' | 'orange') => {
-    const leftGrad =
-      rowTone === 'slate'
-        ? 'from-slate-50/90 via-slate-50/45 to-transparent'
-        : rowTone === 'orange'
-        ? 'from-orange-50/90 via-orange-50/45 to-transparent'
-        : 'from-white/90 via-white/45 to-transparent';
-    const rightGrad =
-      rowTone === 'slate'
-        ? 'from-slate-50/95 via-slate-50/70 to-transparent'
-        : rowTone === 'orange'
-        ? 'from-orange-50/95 via-orange-50/70 to-transparent'
-        : 'from-white/95 via-white/70 to-transparent';
-
-    return (
-      <>
-        <span
-          aria-hidden="true"
-          className={`md:hidden pointer-events-none absolute top-0 bottom-0 right-full w-3 bg-gradient-to-l ${leftGrad}`}
-        />
-        <span
-          aria-hidden="true"
-          className={`md:hidden pointer-events-none absolute top-0 bottom-0 left-full w-6 bg-gradient-to-r ${rightGrad}`}
-        />
-      </>
-    );
-  };
-
   const renderWeekCells = (
     ex: Exercise,
     rowBgClass: string,
-    rowTone: 'white' | 'slate' | 'orange',
     compact = false
   ) => {
     return weeks.map((wk, weekIdx) => {
       const entry = entryMap.get(`${ex.id}__${wk.id}`);
-      const isActiveCol = wk.id === activeWeekId;
-      const stickyActiveCellClasses = isActiveCol
-        ? 'sticky left-[140px] right-0 z-20 md:static md:left-auto md:right-auto md:z-auto bg-orange-50 border-r border-orange-200/80 shadow-[-3px_0_8px_-3px_rgba(15,23,42,0.08),3px_0_8px_-3px_rgba(15,23,42,0.08)] md:shadow-none'
-        : `${rowBgClass} border-r border-slate-100`;
+      const cellBgClass = rowBgClass;
 
       if (!entry) {
         return (
           <td
             key={wk.id}
-            className={`p-0 border-b border-slate-200 last:border-r-0 ${stickyActiveCellClasses}`}
+            className={`p-0 border-b border-b-slate-200 border-r border-r-slate-100 last:border-r-0 ${cellBgClass}`}
           >
-            <div className="relative w-full h-full">
-              {isActiveCol && renderActiveEdgeFeathers(rowTone)}
-              <button
-                type="button"
-                onClick={() => onClickCell(ex.id, wk.id)}
-                aria-label={`Log ${ex.name} for week of ${formatShortDate(wk.startDate)}`}
-                className={`w-full ${
-                  compact ? 'min-h-[50px] md:min-h-[52px]' : 'min-h-[58px] md:min-h-[60px]'
-                } px-2 md:px-3 py-2 flex items-center justify-end text-xs text-slate-300 hover:text-orange-600 hover:bg-orange-50/50 transition-colors cursor-pointer group focus-visible:outline-2 focus-visible:outline-orange-600`}
-              >
-                <span className="group-hover:hidden">—</span>
-                <span className="hidden group-hover:inline font-medium">+ Log</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => onClickCell(ex.id, wk.id)}
+              aria-label={`Log ${ex.name} for week of ${formatShortDate(wk.startDate)}`}
+              className={`w-full ${
+                compact ? 'min-h-[50px] md:min-h-[52px]' : 'min-h-[58px] md:min-h-[60px]'
+              } px-2 md:px-3 py-2 flex items-center justify-end text-xs text-slate-300 hover:text-orange-600 hover:bg-orange-50/50 transition-colors cursor-pointer group focus-visible:outline-2 focus-visible:outline-orange-600`}
+            >
+              <span className="group-hover:hidden">—</span>
+              <span className="hidden group-hover:inline font-medium">+ Log</span>
+            </button>
           </td>
         );
       }
@@ -328,28 +293,26 @@ export function WeeklyMatrix({
       return (
         <td
           key={wk.id}
-          className={`p-0 border-b border-slate-200 last:border-r-0 ${stickyActiveCellClasses}`}
+          className={`p-0 border-b border-b-slate-200 border-r border-r-slate-100 last:border-r-0 ${cellBgClass}`}
         >
-          <div className="relative w-full h-full">
-            {isActiveCol && renderActiveEdgeFeathers(rowTone)}
-            <button
-              type="button"
-              onClick={() => onClickCell(ex.id, wk.id)}
-              title={entry.notes ? `Note: ${entry.notes}` : 'Click to edit'}
-              className={`relative w-full ${
-                compact ? 'min-h-[50px] md:min-h-[52px]' : 'min-h-[58px] md:min-h-[60px]'
-              } pl-4 pr-2 md:pl-6 md:pr-3 py-2 flex items-center justify-end text-right hover:bg-slate-100/60 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-orange-600`}
-            >
-              <div className="w-full flex flex-col items-end">
-                {entry.notes && entry.notes.trim().length > 0 && (
-                  <span
-                    className="absolute bottom-1.5 left-1.5 md:left-2 text-slate-400"
-                    title={entry.notes}
-                    aria-label={`Nota: ${entry.notes}`}
-                  >
-                    <NoteBubbleIcon className="w-2.5 h-2.5" />
-                  </span>
-                )}
+          <button
+            type="button"
+            onClick={() => onClickCell(ex.id, wk.id)}
+            title={entry.notes ? `Note: ${entry.notes}` : 'Click to edit'}
+            className={`relative w-full ${
+              compact ? 'min-h-[50px] md:min-h-[52px]' : 'min-h-[58px] md:min-h-[60px]'
+            } pl-4 pr-2 md:pl-6 md:pr-3 py-2 flex items-center justify-end text-right hover:bg-slate-100/60 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-orange-600`}
+          >
+            <div className="w-full flex flex-col items-end">
+              {entry.notes && entry.notes.trim().length > 0 && (
+                <span
+                  className="absolute bottom-1.5 left-1.5 md:left-2 text-slate-300"
+                  title={entry.notes}
+                  aria-label={`Nota: ${entry.notes}`}
+                >
+                  <NoteBubbleIcon className="w-2.5 h-2.5" />
+                </span>
+              )}
 
                 <div className="flex items-center justify-end gap-1 whitespace-nowrap">
                   {entry.minIcons && entry.minIcons.length > 0 && (
@@ -412,10 +375,9 @@ export function WeeklyMatrix({
                         : 'Same max'}
                     </span>
                   )}
-                </div>
               </div>
-            </button>
-          </div>
+            </div>
+          </button>
         </td>
       );
     });
@@ -709,18 +671,6 @@ export function WeeklyMatrix({
         </div>
       ) : (
         <div className="relative bg-white border border-slate-200 rounded-xl overflow-hidden">
-          <div
-            aria-hidden="true"
-            className="md:hidden pointer-events-none absolute top-0 left-[140px] h-[42px] w-7 z-10 bg-gradient-to-r from-slate-50 via-slate-50/80 to-transparent"
-          />
-          <div
-            aria-hidden="true"
-            className="md:hidden pointer-events-none absolute top-[42px] bottom-0 left-[140px] w-7 z-10 bg-gradient-to-r from-white via-white/85 to-transparent"
-          />
-          <div
-            aria-hidden="true"
-            className="md:hidden pointer-events-none absolute top-0 bottom-0 right-0 w-5 z-10 bg-gradient-to-l from-white/90 via-white/40 to-transparent"
-          />
 
           <div
             ref={tableScrollRef}
@@ -753,36 +703,31 @@ export function WeeklyMatrix({
                         key={wk.id}
                         scope="col"
                         data-week-col={wk.id}
-                        className={`min-w-[114px] md:min-w-[152px] p-0 text-right border-b border-slate-200 last:border-r-0 transition-colors ${
-                          isActive
-                            ? 'sticky left-[140px] right-0 z-30 md:static md:left-auto md:right-auto md:z-auto bg-orange-50 border-r border-orange-200/80 shadow-[-3px_0_8px_-3px_rgba(15,23,42,0.08),3px_0_8px_-3px_rgba(15,23,42,0.08)] md:shadow-none'
-                            : 'bg-slate-50 border-r border-slate-100'
+                        className={`min-w-[114px] md:min-w-[152px] p-0 text-right border-b border-b-slate-200 border-r border-r-slate-100 last:border-r-0 transition-colors ${
+                          isActive ? 'bg-orange-50' : 'bg-slate-50'
                         }`}
                       >
-                        <div className="relative w-full h-full">
-                          {isActive && renderActiveEdgeFeathers('slate')}
-                          <button
-                            type="button"
-                            onClick={() => onSelectActiveWeek(wk.id)}
-                            title={`Set week of ${formatShortDate(wk.startDate)} as active week`}
-                            className="w-full h-full px-2 md:px-3 py-2.5 text-right group cursor-pointer focus-visible:outline-2 focus-visible:outline-orange-600 rounded"
-                          >
-                            <div className="flex items-center justify-end gap-1.5">
-                              {isActive && (
-                                <span className="text-[10px] md:text-[11px] font-semibold text-orange-600">
-                                  Active
-                                </span>
-                              )}
-                              <span
-                                className={`font-mono text-xs font-semibold ${
-                                  isActive ? 'text-slate-900' : 'text-slate-700 group-hover:text-slate-900'
-                                }`}
-                              >
-                                {formatShortDate(wk.startDate)}
+                        <button
+                          type="button"
+                          onClick={() => onSelectActiveWeek(wk.id)}
+                          title={`Set week of ${formatShortDate(wk.startDate)} as active week`}
+                          className="w-full h-full px-2 md:px-3 py-2.5 text-right group cursor-pointer focus-visible:outline-2 focus-visible:outline-orange-600 rounded"
+                        >
+                          <div className="flex items-center justify-end gap-1.5">
+                            {isActive && (
+                              <span className="text-[10px] md:text-[11px] font-semibold text-orange-600">
+                                Active
                               </span>
-                            </div>
-                          </button>
-                        </div>
+                            )}
+                            <span
+                              className={`font-mono text-xs font-semibold ${
+                                isActive ? 'text-slate-900' : 'text-slate-700 group-hover:text-slate-900'
+                              }`}
+                            >
+                              {formatShortDate(wk.startDate)}
+                            </span>
+                          </div>
+                        </button>
                       </th>
                     );
                   })}
@@ -795,7 +740,6 @@ export function WeeklyMatrix({
                   const isExpanded = expandedSet.has(ex.id);
                   const alternatives = alternativesByParent.get(ex.id) ?? [];
                   const rowBgClass = isSelectedRow ? 'bg-orange-50' : 'bg-white';
-                  const rowTone: 'white' | 'orange' = isSelectedRow ? 'orange' : 'white';
 
                   return (
                     <React.Fragment key={ex.id}>
@@ -808,7 +752,15 @@ export function WeeklyMatrix({
                           scope="row"
                           className={`sticky left-0 z-30 p-0 font-normal border-b border-r border-slate-200 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.08)] transition-colors min-w-[140px] w-[140px] max-w-[140px] md:min-w-[230px] md:w-[230px] md:max-w-none ${rowBgClass}`}
                         >
-                          <div>
+                          <div className="relative min-h-[58px] md:min-h-[60px]">
+                            <span
+                              aria-hidden="true"
+                              className={`md:hidden pointer-events-none absolute top-0 bottom-0 left-full ml-[1px] w-3 bg-gradient-to-r ${
+                                isSelectedRow
+                                  ? 'from-orange-50 via-orange-50/75 to-transparent'
+                                  : 'from-white via-white/75 to-transparent'
+                              }`}
+                            />
                             <button
                               type="button"
                               onClick={() => onSelectExercise(ex.id)}
@@ -877,7 +829,7 @@ export function WeeklyMatrix({
                                   onClick={() => onSelectExercise(ex.id)}
                                   title={ex.notes.join(' · ')}
                                   aria-label={`Notes: ${ex.notes.join(' · ')}`}
-                                  className="inline-flex items-center p-0.5 rounded text-slate-400 hover:text-slate-600 cursor-pointer"
+                                  className="inline-flex items-center p-0.5 rounded text-slate-300 hover:text-slate-400 cursor-pointer"
                                 >
                                   <NoteBubbleIcon className="w-2.5 h-2.5" />
                                 </button>
@@ -886,7 +838,7 @@ export function WeeklyMatrix({
                           </div>
                         </th>
 
-                        {renderWeekCells(ex, rowBgClass, rowTone)}
+                        {renderWeekCells(ex, rowBgClass)}
                       </tr>
 
                       {isExpanded && (
@@ -895,7 +847,6 @@ export function WeeklyMatrix({
                             const isAltSelected = alt.id === selectedExerciseId;
                             const isMenuOpen = openAltMenuId === alt.id;
                             const altBgClass = isAltSelected ? 'bg-orange-50' : 'bg-slate-50';
-                            const altTone: 'slate' | 'orange' = isAltSelected ? 'orange' : 'slate';
                             return (
                               <tr
                                 key={alt.id}
@@ -907,7 +858,15 @@ export function WeeklyMatrix({
                                     isMenuOpen ? 'z-40' : 'z-30'
                                   } p-0 font-normal border-b border-r border-slate-200 border-l-2 border-l-slate-300 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.08)] transition-colors min-w-[140px] w-[140px] max-w-[140px] md:min-w-[230px] md:w-[230px] md:max-w-none ${altBgClass}`}
                                 >
-                                  <div className="relative">
+                                  <div className="relative min-h-[50px] md:min-h-[52px] flex flex-col justify-center">
+                                    <span
+                                      aria-hidden="true"
+                                      className={`md:hidden pointer-events-none absolute top-0 bottom-0 left-full ml-[1px] w-3 bg-gradient-to-r ${
+                                        isAltSelected
+                                          ? 'from-orange-50 via-orange-50/75 to-transparent'
+                                          : 'from-slate-50 via-slate-50/75 to-transparent'
+                                      }`}
+                                    />
                                     <button
                                       type="button"
                                       onClick={() => onSelectExercise(alt.id)}
@@ -927,7 +886,7 @@ export function WeeklyMatrix({
                                       </div>
                                       {alt.notes && alt.notes.length > 0 && (
                                         <div
-                                          className="mt-1 flex items-center text-slate-400"
+                                          className="mt-1 flex items-center text-slate-300"
                                           title={alt.notes.join(' · ')}
                                           aria-label={`Notes: ${alt.notes.join(' · ')}`}
                                         >
@@ -994,7 +953,7 @@ export function WeeklyMatrix({
                                   </div>
                                 </th>
 
-                                {renderWeekCells(alt, altBgClass, altTone, true)}
+                                {renderWeekCells(alt, altBgClass, true)}
                               </tr>
                             );
                           })}
@@ -1002,43 +961,39 @@ export function WeeklyMatrix({
                           <tr className="bg-slate-50">
                             <th
                               scope="row"
-                              className="sticky left-0 z-30 pl-3.5 pr-3 md:pl-7 md:pr-4 py-2 font-normal border-b border-r border-slate-200 border-l-2 border-l-orange-300 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.08)] bg-slate-50 min-w-[140px] w-[140px] max-w-[140px] md:min-w-[230px] md:w-[230px] md:max-w-none"
+                              className="sticky left-0 z-30 p-0 font-normal border-b border-r border-slate-200 border-l-2 border-l-orange-300 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.08)] bg-slate-50 min-w-[140px] w-[140px] max-w-[140px] md:min-w-[230px] md:w-[230px] md:max-w-none"
                             >
-                              <button
-                                type="button"
-                                onClick={() => onOpenAddAlternative(ex)}
-                                className="w-full py-1.5 text-left flex items-center gap-1.5 text-[11px] md:text-xs font-medium text-orange-600 hover:text-orange-700 cursor-pointer focus-visible:outline-2 focus-visible:outline-orange-600 rounded"
-                              >
-                                <Plus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                                <span className="truncate">Nueva alternativa</span>
-                              </button>
+                              <div className="relative min-h-[46px] flex items-center pl-3.5 pr-3 md:pl-7 md:pr-4 py-2">
+                                <span
+                                  aria-hidden="true"
+                                  className="md:hidden pointer-events-none absolute top-0 bottom-0 left-full ml-[1px] w-3 bg-gradient-to-r from-slate-50 via-slate-50/75 to-transparent"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenAddAlternative(ex)}
+                                  className="w-full py-1.5 text-left flex items-center gap-1.5 text-[11px] md:text-xs font-medium text-orange-600 hover:text-orange-700 cursor-pointer focus-visible:outline-2 focus-visible:outline-orange-600 rounded"
+                                >
+                                  <Plus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                  <span className="truncate">Nueva alternativa</span>
+                                </button>
+                              </div>
                             </th>
 
-                            {weeks.map((wk) => {
-                              const isActiveCol = wk.id === activeWeekId;
-                              return (
-                                <td
-                                  key={wk.id}
-                                  className={`p-0 border-b border-slate-200 last:border-r-0 ${
-                                    isActiveCol
-                                      ? 'sticky left-[140px] right-0 z-20 md:static md:left-auto md:right-auto md:z-auto bg-orange-50 border-r border-orange-200/80 shadow-[-3px_0_8px_-3px_rgba(15,23,42,0.08),3px_0_8px_-3px_rgba(15,23,42,0.08)] md:shadow-none'
-                                      : 'bg-slate-50 border-r border-slate-100'
-                                  }`}
+                            {weeks.map((wk) => (
+                              <td
+                                key={wk.id}
+                                className="p-0 border-b border-b-slate-200 border-r border-r-slate-100 last:border-r-0 bg-slate-50"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenAddAlternative(ex)}
+                                  aria-label={`Nueva alternativa para ${ex.name}`}
+                                  className="w-full min-h-[46px] px-2 md:px-3 py-2 flex items-center justify-end text-xs text-slate-300 hover:text-orange-600 hover:bg-orange-50/30 transition-colors cursor-pointer"
                                 >
-                                  <div className="relative w-full h-full">
-                                    {isActiveCol && renderActiveEdgeFeathers('slate')}
-                                    <button
-                                      type="button"
-                                      onClick={() => onOpenAddAlternative(ex)}
-                                      aria-label={`Nueva alternativa para ${ex.name}`}
-                                      className="w-full min-h-[46px] px-2 md:px-3 py-2 flex items-center justify-end text-xs text-slate-300 hover:text-orange-600 hover:bg-orange-50/30 transition-colors cursor-pointer"
-                                    >
-                                      —
-                                    </button>
-                                  </div>
-                                </td>
-                              );
-                            })}
+                                  —
+                                </button>
+                              </td>
+                            ))}
                           </tr>
                         </>
                       )}
