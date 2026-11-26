@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   Check,
@@ -90,8 +90,6 @@ export function WeeklyMatrix({
 }: WeeklyMatrixProps) {
   const lastAppendTimeRef = useRef<number>(0);
   const tableScrollRef = useRef<HTMLDivElement | null>(null);
-  const tableRef = useRef<HTMLTableElement | null>(null);
-  const fadeRafRef = useRef<number | null>(null);
   const initialScrollDoneRef = useRef(false);
   const [openAltMenuId, setOpenAltMenuId] = useState<string | null>(null);
   const [sheetMenu, setSheetMenu] = useState<{
@@ -107,115 +105,29 @@ export function WeeklyMatrix({
     ? sheets.find((s) => s.id === sheetMenu.sheetId) ?? null
     : null;
 
-  const updateWeekScrollFade = useCallback(() => {
-    const container = tableScrollRef.current;
-    const table = tableRef.current;
-    if (!container || !table) return;
-
-    if (window.innerWidth >= 768) {
-      weeks.forEach((_, idx) => {
-        table.style.removeProperty(`--wk-op-${idx}`);
-        table.style.removeProperty(`--wk-bl-${idx}`);
-      });
-      return;
-    }
-
-    const containerRect = container.getBoundingClientRect();
-    const exerciseHeader = table.querySelector<HTMLElement>('[data-sticky-exercise-col]');
-    const activeHeader = activeWeekId
-      ? table.querySelector<HTMLElement>(`[data-week-col="${activeWeekId}"]`)
-      : null;
-
-    const leftBarrier = exerciseHeader
-      ? exerciseHeader.getBoundingClientRect().right
-      : containerRect.left;
-    const rightBarrier = containerRect.right;
-    const activeRect = activeHeader ? activeHeader.getBoundingClientRect() : null;
-    const activeIdx = weeks.findIndex((w) => w.id === activeWeekId);
-
-    const updates: Array<{ idx: number; opacity: string; blur: string }> = [];
-
-    weeks.forEach((wk, idx) => {
-      if (wk.id === activeWeekId) {
-        updates.push({ idx, opacity: '1', blur: '0px' });
-        return;
-      }
-      const th = table.querySelector<HTMLElement>(`[data-week-col="${wk.id}"]`);
-      if (!th) return;
-
-      const r = th.getBoundingClientRect();
-      const hiddenLeft = Math.max(0, leftBarrier - r.left);
-      const hiddenRight = Math.max(0, r.right - rightBarrier);
-      let hiddenActive = 0;
-
-      if (activeRect && activeIdx !== -1) {
-        if (idx < activeIdx) {
-          hiddenActive = Math.max(0, r.right - activeRect.left);
-        } else {
-          hiddenActive = Math.max(0, activeRect.right - r.left);
-        }
-      }
-
-      const maxHidden = Math.max(hiddenLeft, hiddenRight, hiddenActive);
-      const threshold = Math.max(40, r.width * 0.72);
-      const progress = Math.min(1, maxHidden / threshold);
-      const opacity = Math.max(0, 1 - progress * 1.15).toFixed(3);
-      const blur = `${(progress * 3.5).toFixed(2)}px`;
-      updates.push({ idx, opacity, blur });
-    });
-
-    for (const u of updates) {
-      table.style.setProperty(`--wk-op-${u.idx}`, u.opacity);
-      table.style.setProperty(`--wk-bl-${u.idx}`, u.blur);
-    }
-  }, [weeks, activeWeekId]);
-
-  const scheduleWeekScrollFade = useCallback(() => {
-    if (fadeRafRef.current !== null) return;
-    fadeRafRef.current = window.requestAnimationFrame(() => {
-      fadeRafRef.current = null;
-      updateWeekScrollFade();
-    });
-  }, [updateWeekScrollFade]);
-
-  useEffect(() => {
-    return () => {
-      if (fadeRafRef.current !== null) {
-        window.cancelAnimationFrame(fadeRafRef.current);
-      }
-    };
-  }, []);
-
   useEffect(() => {
     initialScrollDoneRef.current = false;
   }, [activeSheetId]);
 
   useEffect(() => {
+    if (initialScrollDoneRef.current) return;
     const container = tableScrollRef.current;
     if (!container || weeks.length === 0 || !activeWeekId) return;
-    if (!initialScrollDoneRef.current) {
-      const activeIdx = weeks.findIndex((w) => w.id === activeWeekId);
-      if (activeIdx <= 0) {
-        initialScrollDoneRef.current = true;
-      } else {
-        const targetIdx = Math.max(0, activeIdx - 1);
-        const targetHeader = container.querySelector<HTMLElement>(
-          `[data-week-col="${weeks[targetIdx].id}"]`
-        );
-        const stickyHeader = container.querySelector<HTMLElement>('[data-sticky-exercise-col]');
-        if (targetHeader && stickyHeader) {
-          container.scrollLeft = Math.max(0, targetHeader.offsetLeft - stickyHeader.offsetWidth);
-          initialScrollDoneRef.current = true;
-        }
-      }
+    const activeIdx = weeks.findIndex((w) => w.id === activeWeekId);
+    if (activeIdx <= 0) {
+      initialScrollDoneRef.current = true;
+      return;
     }
-    scheduleWeekScrollFade();
-  }, [weeks, activeWeekId, activeSheetId, exercises.length, categoryFilter, scheduleWeekScrollFade]);
-
-  useEffect(() => {
-    window.addEventListener('resize', scheduleWeekScrollFade);
-    return () => window.removeEventListener('resize', scheduleWeekScrollFade);
-  }, [scheduleWeekScrollFade]);
+    const targetIdx = Math.max(0, activeIdx - 1);
+    const targetHeader = container.querySelector<HTMLElement>(
+      `[data-week-col="${weeks[targetIdx].id}"]`
+    );
+    const stickyHeader = container.querySelector<HTMLElement>('[data-sticky-exercise-col]');
+    if (targetHeader && stickyHeader) {
+      container.scrollLeft = Math.max(0, targetHeader.offsetLeft - stickyHeader.offsetWidth);
+      initialScrollDoneRef.current = true;
+    }
+  }, [weeks, activeWeekId, activeSheetId, exercises.length, categoryFilter]);
 
   useEffect(() => {
     if (!openAltMenuId) return;
@@ -288,7 +200,6 @@ export function WeeklyMatrix({
   };
 
   const handleHorizontalScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    scheduleWeekScrollFade();
     const el = e.currentTarget;
     if (el.scrollWidth <= el.clientWidth + 8) return;
     if (el.scrollLeft <= 12) return;
@@ -347,26 +258,46 @@ export function WeeklyMatrix({
     return null;
   };
 
-  const getWeekFadeStyle = (weekIdx: number, isActiveCol: boolean): React.CSSProperties | undefined => {
-    if (isActiveCol) return undefined;
-    return {
-      opacity: `var(--wk-op-${weekIdx}, 1)`,
-      filter: `blur(var(--wk-bl-${weekIdx}, 0px))`,
-    };
+  const renderActiveEdgeFeathers = (rowTone: 'white' | 'slate' | 'orange') => {
+    const leftGrad =
+      rowTone === 'slate'
+        ? 'from-slate-50/90 via-slate-50/45 to-transparent'
+        : rowTone === 'orange'
+        ? 'from-orange-50/90 via-orange-50/45 to-transparent'
+        : 'from-white/90 via-white/45 to-transparent';
+    const rightGrad =
+      rowTone === 'slate'
+        ? 'from-slate-50/95 via-slate-50/70 to-transparent'
+        : rowTone === 'orange'
+        ? 'from-orange-50/95 via-orange-50/70 to-transparent'
+        : 'from-white/95 via-white/70 to-transparent';
+
+    return (
+      <>
+        <span
+          aria-hidden="true"
+          className={`md:hidden pointer-events-none absolute top-0 bottom-0 right-full w-3 bg-gradient-to-l ${leftGrad}`}
+        />
+        <span
+          aria-hidden="true"
+          className={`md:hidden pointer-events-none absolute top-0 bottom-0 left-full w-6 bg-gradient-to-r ${rightGrad}`}
+        />
+      </>
+    );
   };
 
   const renderWeekCells = (
     ex: Exercise,
     rowBgClass: string,
+    rowTone: 'white' | 'slate' | 'orange',
     compact = false
   ) => {
     return weeks.map((wk, weekIdx) => {
       const entry = entryMap.get(`${ex.id}__${wk.id}`);
       const isActiveCol = wk.id === activeWeekId;
       const stickyActiveCellClasses = isActiveCol
-        ? 'sticky left-[140px] right-0 z-10 md:static md:left-auto md:right-auto md:z-auto bg-orange-50 border-r border-orange-200/80 shadow-[-3px_0_8px_-3px_rgba(15,23,42,0.08),3px_0_8px_-3px_rgba(15,23,42,0.08)] md:shadow-none'
+        ? 'sticky left-[140px] right-0 z-20 md:static md:left-auto md:right-auto md:z-auto bg-orange-50 border-r border-orange-200/80 shadow-[-3px_0_8px_-3px_rgba(15,23,42,0.08),3px_0_8px_-3px_rgba(15,23,42,0.08)] md:shadow-none'
         : `${rowBgClass} border-r border-slate-100`;
-      const fadeStyle = getWeekFadeStyle(weekIdx, isActiveCol);
 
       if (!entry) {
         return (
@@ -374,19 +305,20 @@ export function WeeklyMatrix({
             key={wk.id}
             className={`p-0 border-b border-slate-200 last:border-r-0 ${stickyActiveCellClasses}`}
           >
-            <button
-              type="button"
-              onClick={() => onClickCell(ex.id, wk.id)}
-              aria-label={`Log ${ex.name} for week of ${formatShortDate(wk.startDate)}`}
-              className={`w-full ${
-                compact ? 'min-h-[50px] md:min-h-[52px]' : 'min-h-[58px] md:min-h-[60px]'
-              } px-2 md:px-3 py-2 flex items-center justify-end text-xs text-slate-300 hover:text-orange-600 hover:bg-orange-50/50 transition-colors cursor-pointer group focus-visible:outline-2 focus-visible:outline-orange-600`}
-            >
-              <span style={fadeStyle}>
+            <div className="relative w-full h-full">
+              {isActiveCol && renderActiveEdgeFeathers(rowTone)}
+              <button
+                type="button"
+                onClick={() => onClickCell(ex.id, wk.id)}
+                aria-label={`Log ${ex.name} for week of ${formatShortDate(wk.startDate)}`}
+                className={`w-full ${
+                  compact ? 'min-h-[50px] md:min-h-[52px]' : 'min-h-[58px] md:min-h-[60px]'
+                } px-2 md:px-3 py-2 flex items-center justify-end text-xs text-slate-300 hover:text-orange-600 hover:bg-orange-50/50 transition-colors cursor-pointer group focus-visible:outline-2 focus-visible:outline-orange-600`}
+              >
                 <span className="group-hover:hidden">—</span>
                 <span className="hidden group-hover:inline font-medium">+ Log</span>
-              </span>
-            </button>
+              </button>
+            </div>
           </td>
         );
       }
@@ -398,92 +330,92 @@ export function WeeklyMatrix({
           key={wk.id}
           className={`p-0 border-b border-slate-200 last:border-r-0 ${stickyActiveCellClasses}`}
         >
-          <button
-            type="button"
-            onClick={() => onClickCell(ex.id, wk.id)}
-            title={entry.notes ? `Note: ${entry.notes}` : 'Click to edit'}
-            className={`relative w-full ${
-              compact ? 'min-h-[50px] md:min-h-[52px]' : 'min-h-[58px] md:min-h-[60px]'
-            } pl-4 pr-2 md:pl-6 md:pr-3 py-2 flex items-center justify-end text-right hover:bg-slate-100/60 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-orange-600`}
-          >
-            <div
-              style={fadeStyle}
-              className="w-full flex flex-col items-end"
+          <div className="relative w-full h-full">
+            {isActiveCol && renderActiveEdgeFeathers(rowTone)}
+            <button
+              type="button"
+              onClick={() => onClickCell(ex.id, wk.id)}
+              title={entry.notes ? `Note: ${entry.notes}` : 'Click to edit'}
+              className={`relative w-full ${
+                compact ? 'min-h-[50px] md:min-h-[52px]' : 'min-h-[58px] md:min-h-[60px]'
+              } pl-4 pr-2 md:pl-6 md:pr-3 py-2 flex items-center justify-end text-right hover:bg-slate-100/60 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-orange-600`}
             >
-              {entry.notes && entry.notes.trim().length > 0 && (
-                <span
-                  className="absolute bottom-1.5 left-1.5 md:left-2 text-slate-400"
-                  title={entry.notes}
-                  aria-label={`Nota: ${entry.notes}`}
-                >
-                  <NoteBubbleIcon className="w-2.5 h-2.5" />
-                </span>
-              )}
-
-              <div className="flex items-center justify-end gap-1 whitespace-nowrap">
-                {entry.minIcons && entry.minIcons.length > 0 && (
-                  <span className="inline-flex items-center gap-0.5 shrink-0">
-                    {entry.minIcons.map((iconId) => {
-                      const opt = ENTRY_ICON_MAP.get(iconId);
-                      if (!opt) return null;
-                      const IconComp = opt.Icon;
-                      return (
-                        <span key={iconId} title={`Mín: ${opt.label}`} aria-label={`Mín: ${opt.label}`}>
-                          <IconComp
-                            className={`w-3 h-3 md:w-3.5 md:h-3.5 ${opt.colorClass}`}
-                            aria-hidden="true"
-                          />
-                        </span>
-                      );
-                    })}
-                  </span>
-                )}
-
-                <span className="font-mono tabular-nums text-xs md:text-[13px] font-semibold text-slate-900 leading-none">
-                  {formatWeightRangeValues(entry.minWeightKg, entry.maxWeightKg)}
-                </span>
-                <span className="text-[10px] md:text-[11px] text-slate-500 leading-none">kg</span>
-
-                {entry.icons && entry.icons.length > 0 && (
-                  <span className="inline-flex items-center gap-0.5 shrink-0">
-                    {entry.icons.map((iconId) => {
-                      const opt = ENTRY_ICON_MAP.get(iconId);
-                      if (!opt) return null;
-                      const IconComp = opt.Icon;
-                      return (
-                        <span key={iconId} title={opt.label} aria-label={opt.label}>
-                          <IconComp
-                            className={`w-3 h-3 md:w-3.5 md:h-3.5 ${opt.colorClass}`}
-                            aria-hidden="true"
-                          />
-                        </span>
-                      );
-                    })}
-                  </span>
-                )}
-              </div>
-
-              <div className="mt-1 text-[10px] md:text-[11px] font-mono tabular-nums">
-                {deltaMaxKg === null ? (
-                  <span className="text-slate-400">Base</span>
-                ) : (
+              <div className="w-full flex flex-col items-end">
+                {entry.notes && entry.notes.trim().length > 0 && (
                   <span
-                    className={`font-medium ${
-                      deltaMaxKg > 0.01
-                        ? 'text-emerald-700'
-                        : deltaMaxKg < -0.01
-                        ? 'text-amber-700'
-                        : 'text-slate-500'
-                    }`}
+                    className="absolute bottom-1.5 left-1.5 md:left-2 text-slate-400"
+                    title={entry.notes}
+                    aria-label={`Nota: ${entry.notes}`}
                   >
-                    {deltaMaxKg > 0.01 || deltaMaxKg < -0.01
-                      ? `${formatDeltaKg(deltaMaxKg)} max`
-                      : 'Same max'}
+                    <NoteBubbleIcon className="w-2.5 h-2.5" />
                   </span>
                 )}
+
+                <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+                  {entry.minIcons && entry.minIcons.length > 0 && (
+                    <span className="inline-flex items-center gap-0.5 shrink-0">
+                      {entry.minIcons.map((iconId) => {
+                        const opt = ENTRY_ICON_MAP.get(iconId);
+                        if (!opt) return null;
+                        const IconComp = opt.Icon;
+                        return (
+                          <span key={iconId} title={`Mín: ${opt.label}`} aria-label={`Mín: ${opt.label}`}>
+                            <IconComp
+                              className={`w-3 h-3 md:w-3.5 md:h-3.5 ${opt.colorClass}`}
+                              aria-hidden="true"
+                            />
+                          </span>
+                        );
+                      })}
+                    </span>
+                  )}
+
+                  <span className="font-mono tabular-nums text-xs md:text-[13px] font-semibold text-slate-900 leading-none">
+                    {formatWeightRangeValues(entry.minWeightKg, entry.maxWeightKg)}
+                  </span>
+                  <span className="text-[10px] md:text-[11px] text-slate-500 leading-none">kg</span>
+
+                  {entry.icons && entry.icons.length > 0 && (
+                    <span className="inline-flex items-center gap-0.5 shrink-0">
+                      {entry.icons.map((iconId) => {
+                        const opt = ENTRY_ICON_MAP.get(iconId);
+                        if (!opt) return null;
+                        const IconComp = opt.Icon;
+                        return (
+                          <span key={iconId} title={opt.label} aria-label={opt.label}>
+                            <IconComp
+                              className={`w-3 h-3 md:w-3.5 md:h-3.5 ${opt.colorClass}`}
+                              aria-hidden="true"
+                            />
+                          </span>
+                        );
+                      })}
+                    </span>
+                  )}
+                </div>
+
+                <div className="mt-1 text-[10px] md:text-[11px] font-mono tabular-nums">
+                  {deltaMaxKg === null ? (
+                    <span className="text-slate-400">Base</span>
+                  ) : (
+                    <span
+                      className={`font-medium ${
+                        deltaMaxKg > 0.01
+                          ? 'text-emerald-700'
+                          : deltaMaxKg < -0.01
+                          ? 'text-amber-700'
+                          : 'text-slate-500'
+                      }`}
+                    >
+                      {deltaMaxKg > 0.01 || deltaMaxKg < -0.01
+                        ? `${formatDeltaKg(deltaMaxKg)} max`
+                        : 'Same max'}
+                    </span>
+                  )}
+                </div>
               </div>
-            </div>
-          </button>
+            </button>
+          </div>
         </td>
       );
     });
@@ -776,19 +708,32 @@ export function WeeklyMatrix({
           </div>
         </div>
       ) : (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        <div className="relative bg-white border border-slate-200 rounded-xl overflow-hidden">
+          <div
+            aria-hidden="true"
+            className="md:hidden pointer-events-none absolute top-0 left-[140px] h-[42px] w-7 z-10 bg-gradient-to-r from-slate-50 via-slate-50/80 to-transparent"
+          />
+          <div
+            aria-hidden="true"
+            className="md:hidden pointer-events-none absolute top-[42px] bottom-0 left-[140px] w-7 z-10 bg-gradient-to-r from-white via-white/85 to-transparent"
+          />
+          <div
+            aria-hidden="true"
+            className="md:hidden pointer-events-none absolute top-0 bottom-0 right-0 w-5 z-10 bg-gradient-to-l from-white/90 via-white/40 to-transparent"
+          />
+
           <div
             ref={tableScrollRef}
             className="overflow-x-auto overscroll-x-contain touch-manipulation"
             onScroll={handleHorizontalScroll}
           >
-            <table ref={tableRef} className="w-full border-separate border-spacing-0 text-left">
+            <table className="w-full border-separate border-spacing-0 text-left">
               <thead>
                 <tr>
                   <th
                     scope="col"
                     data-sticky-exercise-col
-                    className="sticky left-0 z-30 bg-slate-50 min-w-[140px] w-[140px] max-w-[140px] md:min-w-[230px] md:w-[230px] md:max-w-none px-3 md:px-4 py-2.5 text-xs font-semibold text-slate-600 border-b border-r border-slate-200 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.08)]"
+                    className="sticky left-0 z-40 bg-slate-50 min-w-[140px] w-[140px] max-w-[140px] md:min-w-[230px] md:w-[230px] md:max-w-none px-3 md:px-4 py-2.5 text-xs font-semibold text-slate-600 border-b border-r border-slate-200 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.08)]"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span>Exercise</span>
@@ -801,43 +746,43 @@ export function WeeklyMatrix({
                       </button>
                     </div>
                   </th>
-                  {weeks.map((wk, weekIdx) => {
+                  {weeks.map((wk) => {
                     const isActive = wk.id === activeWeekId;
                     return (
                       <th
                         key={wk.id}
                         scope="col"
                         data-week-col={wk.id}
-                        className={`min-w-[114px] md:min-w-[152px] px-2 md:px-3 py-2.5 text-right border-b border-slate-200 last:border-r-0 transition-colors ${
+                        className={`min-w-[114px] md:min-w-[152px] p-0 text-right border-b border-slate-200 last:border-r-0 transition-colors ${
                           isActive
-                            ? 'sticky left-[140px] right-0 z-20 md:static md:left-auto md:right-auto md:z-auto bg-orange-50 border-r border-orange-200/80 shadow-[-3px_0_8px_-3px_rgba(15,23,42,0.08),3px_0_8px_-3px_rgba(15,23,42,0.08)] md:shadow-none'
+                            ? 'sticky left-[140px] right-0 z-30 md:static md:left-auto md:right-auto md:z-auto bg-orange-50 border-r border-orange-200/80 shadow-[-3px_0_8px_-3px_rgba(15,23,42,0.08),3px_0_8px_-3px_rgba(15,23,42,0.08)] md:shadow-none'
                             : 'bg-slate-50 border-r border-slate-100'
                         }`}
                       >
-                        <button
-                          type="button"
-                          onClick={() => onSelectActiveWeek(wk.id)}
-                          title={`Set week of ${formatShortDate(wk.startDate)} as active week`}
-                          className="w-full text-right group cursor-pointer focus-visible:outline-2 focus-visible:outline-orange-600 rounded"
-                        >
-                          <div
-                            style={getWeekFadeStyle(weekIdx, isActive)}
-                            className="flex items-center justify-end gap-1.5"
+                        <div className="relative w-full h-full">
+                          {isActive && renderActiveEdgeFeathers('slate')}
+                          <button
+                            type="button"
+                            onClick={() => onSelectActiveWeek(wk.id)}
+                            title={`Set week of ${formatShortDate(wk.startDate)} as active week`}
+                            className="w-full h-full px-2 md:px-3 py-2.5 text-right group cursor-pointer focus-visible:outline-2 focus-visible:outline-orange-600 rounded"
                           >
-                            {isActive && (
-                              <span className="text-[10px] md:text-[11px] font-semibold text-orange-600">
-                                Active
+                            <div className="flex items-center justify-end gap-1.5">
+                              {isActive && (
+                                <span className="text-[10px] md:text-[11px] font-semibold text-orange-600">
+                                  Active
+                                </span>
+                              )}
+                              <span
+                                className={`font-mono text-xs font-semibold ${
+                                  isActive ? 'text-slate-900' : 'text-slate-700 group-hover:text-slate-900'
+                                }`}
+                              >
+                                {formatShortDate(wk.startDate)}
                               </span>
-                            )}
-                            <span
-                              className={`font-mono text-xs font-semibold ${
-                                isActive ? 'text-slate-900' : 'text-slate-700 group-hover:text-slate-900'
-                              }`}
-                            >
-                              {formatShortDate(wk.startDate)}
-                            </span>
-                          </div>
-                        </button>
+                            </div>
+                          </button>
+                        </div>
                       </th>
                     );
                   })}
@@ -850,6 +795,7 @@ export function WeeklyMatrix({
                   const isExpanded = expandedSet.has(ex.id);
                   const alternatives = alternativesByParent.get(ex.id) ?? [];
                   const rowBgClass = isSelectedRow ? 'bg-orange-50' : 'bg-white';
+                  const rowTone: 'white' | 'orange' = isSelectedRow ? 'orange' : 'white';
 
                   return (
                     <React.Fragment key={ex.id}>
@@ -860,7 +806,7 @@ export function WeeklyMatrix({
                       >
                         <th
                           scope="row"
-                          className={`sticky left-0 z-20 p-0 font-normal border-b border-r border-slate-200 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.08)] transition-colors min-w-[140px] w-[140px] max-w-[140px] md:min-w-[230px] md:w-[230px] md:max-w-none ${rowBgClass}`}
+                          className={`sticky left-0 z-30 p-0 font-normal border-b border-r border-slate-200 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.08)] transition-colors min-w-[140px] w-[140px] max-w-[140px] md:min-w-[230px] md:w-[230px] md:max-w-none ${rowBgClass}`}
                         >
                           <div>
                             <button
@@ -940,7 +886,7 @@ export function WeeklyMatrix({
                           </div>
                         </th>
 
-                        {renderWeekCells(ex, rowBgClass)}
+                        {renderWeekCells(ex, rowBgClass, rowTone)}
                       </tr>
 
                       {isExpanded && (
@@ -949,6 +895,7 @@ export function WeeklyMatrix({
                             const isAltSelected = alt.id === selectedExerciseId;
                             const isMenuOpen = openAltMenuId === alt.id;
                             const altBgClass = isAltSelected ? 'bg-orange-50' : 'bg-slate-50';
+                            const altTone: 'slate' | 'orange' = isAltSelected ? 'orange' : 'slate';
                             return (
                               <tr
                                 key={alt.id}
@@ -957,7 +904,7 @@ export function WeeklyMatrix({
                                 <th
                                   scope="row"
                                   className={`sticky left-0 ${
-                                    isMenuOpen ? 'z-30' : 'z-20'
+                                    isMenuOpen ? 'z-40' : 'z-30'
                                   } p-0 font-normal border-b border-r border-slate-200 border-l-2 border-l-slate-300 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.08)] transition-colors min-w-[140px] w-[140px] max-w-[140px] md:min-w-[230px] md:w-[230px] md:max-w-none ${altBgClass}`}
                                 >
                                   <div className="relative">
@@ -1047,7 +994,7 @@ export function WeeklyMatrix({
                                   </div>
                                 </th>
 
-                                {renderWeekCells(alt, altBgClass, true)}
+                                {renderWeekCells(alt, altBgClass, altTone, true)}
                               </tr>
                             );
                           })}
@@ -1055,7 +1002,7 @@ export function WeeklyMatrix({
                           <tr className="bg-slate-50">
                             <th
                               scope="row"
-                              className="sticky left-0 z-20 pl-3.5 pr-3 md:pl-7 md:pr-4 py-2 font-normal border-b border-r border-slate-200 border-l-2 border-l-orange-300 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.08)] bg-slate-50 min-w-[140px] w-[140px] max-w-[140px] md:min-w-[230px] md:w-[230px] md:max-w-none"
+                              className="sticky left-0 z-30 pl-3.5 pr-3 md:pl-7 md:pr-4 py-2 font-normal border-b border-r border-slate-200 border-l-2 border-l-orange-300 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.08)] bg-slate-50 min-w-[140px] w-[140px] max-w-[140px] md:min-w-[230px] md:w-[230px] md:max-w-none"
                             >
                               <button
                                 type="button"
@@ -1067,25 +1014,28 @@ export function WeeklyMatrix({
                               </button>
                             </th>
 
-                            {weeks.map((wk, weekIdx) => {
+                            {weeks.map((wk) => {
                               const isActiveCol = wk.id === activeWeekId;
                               return (
                                 <td
                                   key={wk.id}
                                   className={`p-0 border-b border-slate-200 last:border-r-0 ${
                                     isActiveCol
-                                      ? 'sticky left-[140px] right-0 z-10 md:static md:left-auto md:right-auto md:z-auto bg-orange-50 border-r border-orange-200/80 shadow-[-3px_0_8px_-3px_rgba(15,23,42,0.08),3px_0_8px_-3px_rgba(15,23,42,0.08)] md:shadow-none'
+                                      ? 'sticky left-[140px] right-0 z-20 md:static md:left-auto md:right-auto md:z-auto bg-orange-50 border-r border-orange-200/80 shadow-[-3px_0_8px_-3px_rgba(15,23,42,0.08),3px_0_8px_-3px_rgba(15,23,42,0.08)] md:shadow-none'
                                       : 'bg-slate-50 border-r border-slate-100'
                                   }`}
                                 >
-                                  <button
-                                    type="button"
-                                    onClick={() => onOpenAddAlternative(ex)}
-                                    aria-label={`Nueva alternativa para ${ex.name}`}
-                                    className="w-full min-h-[46px] px-2 md:px-3 py-2 flex items-center justify-end text-xs text-slate-300 hover:text-orange-600 hover:bg-orange-50/30 transition-colors cursor-pointer"
-                                  >
-                                    <span style={getWeekFadeStyle(weekIdx, isActiveCol)}>—</span>
-                                  </button>
+                                  <div className="relative w-full h-full">
+                                    {isActiveCol && renderActiveEdgeFeathers('slate')}
+                                    <button
+                                      type="button"
+                                      onClick={() => onOpenAddAlternative(ex)}
+                                      aria-label={`Nueva alternativa para ${ex.name}`}
+                                      className="w-full min-h-[46px] px-2 md:px-3 py-2 flex items-center justify-end text-xs text-slate-300 hover:text-orange-600 hover:bg-orange-50/30 transition-colors cursor-pointer"
+                                    >
+                                      —
+                                    </button>
+                                  </div>
                                 </td>
                               );
                             })}
