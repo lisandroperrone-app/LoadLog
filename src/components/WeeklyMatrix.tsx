@@ -1,8 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpDown,
   Check,
-  ChevronDown,
   ChevronRight,
   Copy,
   MoreVertical,
@@ -18,12 +17,9 @@ import {
   WeekColumn,
   WeeklyEntry,
 } from '../types/tracker';
+import { CategoryTagStyle, getCategoryTagStyle } from '../utils/categoryColors';
 import { AlternativeIcon, ENTRY_ICON_MAP, NoteBubbleIcon } from '../utils/entryIcons';
-import {
-  formatDeltaKg,
-  formatShortDate,
-  formatWeightRangeValues,
-} from '../utils/weight';
+import { formatShortDate, formatWeightRangeValues } from '../utils/weight';
 
 interface WeeklyMatrixProps {
   sheets: TrackerSheet[];
@@ -40,10 +36,6 @@ interface WeeklyMatrixProps {
   onChangeCategoryFilter: (category: ExerciseCategory | 'All') => void;
   selectedExerciseId: string;
   onSelectExercise: (exerciseId: string) => void;
-  activeWeekId: string;
-  onSelectActiveWeek: (weekId: string) => void;
-  onClickCell: (exerciseId: string, weekId: string) => void;
-  onAppendWeeks: () => void;
   onOpenAddExercise: () => void;
   expandedExerciseIds: string[];
   onToggleExpandExercise: (exerciseId: string) => void;
@@ -77,10 +69,6 @@ export function WeeklyMatrix({
   onChangeCategoryFilter,
   selectedExerciseId,
   onSelectExercise,
-  activeWeekId,
-  onSelectActiveWeek,
-  onClickCell,
-  onAppendWeeks,
   onOpenAddExercise,
   expandedExerciseIds,
   onToggleExpandExercise,
@@ -88,9 +76,6 @@ export function WeeklyMatrix({
   onDeleteAlternative,
   onPromoteAlternative,
 }: WeeklyMatrixProps) {
-  const lastAppendTimeRef = useRef<number>(0);
-  const tableScrollRef = useRef<HTMLDivElement | null>(null);
-  const initialScrollDoneRef = useRef(false);
   const [openAltMenuId, setOpenAltMenuId] = useState<string | null>(null);
   const [sheetMenu, setSheetMenu] = useState<{
     sheetId: string;
@@ -104,30 +89,6 @@ export function WeeklyMatrix({
   const menuSheet = sheetMenu
     ? sheets.find((s) => s.id === sheetMenu.sheetId) ?? null
     : null;
-
-  useEffect(() => {
-    initialScrollDoneRef.current = false;
-  }, [activeSheetId]);
-
-  useEffect(() => {
-    if (initialScrollDoneRef.current) return;
-    const container = tableScrollRef.current;
-    if (!container || weeks.length === 0 || !activeWeekId) return;
-    const activeIdx = weeks.findIndex((w) => w.id === activeWeekId);
-    if (activeIdx <= 0) {
-      initialScrollDoneRef.current = true;
-      return;
-    }
-    const targetIdx = Math.max(0, activeIdx - 1);
-    const targetHeader = container.querySelector<HTMLElement>(
-      `[data-week-col="${weeks[targetIdx].id}"]`
-    );
-    const stickyHeader = container.querySelector<HTMLElement>('[data-sticky-exercise-col]');
-    if (targetHeader && stickyHeader) {
-      container.scrollLeft = Math.max(0, targetHeader.offsetLeft - stickyHeader.offsetWidth);
-      initialScrollDoneRef.current = true;
-    }
-  }, [weeks, activeWeekId, activeSheetId, exercises.length, categoryFilter]);
 
   useEffect(() => {
     if (!openAltMenuId) return;
@@ -199,26 +160,26 @@ export function WeeklyMatrix({
     setRenameDraft('');
   };
 
-  const handleHorizontalScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    const el = e.currentTarget;
-    if (el.scrollWidth <= el.clientWidth + 8) return;
-    if (el.scrollLeft <= 12) return;
+  const entryMap = useMemo(() => {
+    const map = new Map<string, WeeklyEntry>();
+    for (const entry of entries) {
+      map.set(`${entry.exerciseId}__${entry.weekId}`, entry);
+    }
+    return map;
+  }, [entries]);
 
-    const distanceToRight = el.scrollWidth - (el.scrollLeft + el.clientWidth);
-    if (distanceToRight <= 64) {
-      const now = Date.now();
-      if (now - lastAppendTimeRef.current > 350) {
-        lastAppendTimeRef.current = now;
-        onAppendWeeks();
+  const getLatestLoggedForExercise = (
+    exerciseId: string
+  ): { week: WeekColumn; entry: WeeklyEntry } | null => {
+    for (let i = weeks.length - 1; i >= 0; i--) {
+      const wk = weeks[i];
+      const entry = entryMap.get(`${exerciseId}__${wk.id}`);
+      if (entry) {
+        return { week: wk, entry };
       }
     }
+    return null;
   };
-
-  const entryMap = new Map<string, WeeklyEntry>();
-
-  for (const entry of entries) {
-    entryMap.set(`${entry.exerciseId}__${entry.weekId}`, entry);
-  }
 
   const alternativesByParent = new Map<string, Exercise[]>();
   const topLevelExercises: Exercise[] = [];
@@ -244,149 +205,78 @@ export function WeeklyMatrix({
     return alts.some(matchesExerciseFilter);
   });
 
-  const getMaxDeltaFromPriorWeek = (
-    exerciseId: string,
-    weekIndex: number,
-    maxWeightKg: number
-  ): number | null => {
-    for (let i = weekIndex - 1; i >= 0; i--) {
-      const prior = entryMap.get(`${exerciseId}__${weeks[i].id}`);
-      if (prior) {
-        return maxWeightKg - prior.maxWeightKg;
-      }
-    }
-    return null;
-  };
-
-  const renderWeekCells = (
-    ex: Exercise,
-    rowBgClass: string,
-    compact = false
-  ) => {
-    return weeks.map((wk, weekIdx) => {
-      const entry = entryMap.get(`${ex.id}__${wk.id}`);
-      const cellBgClass = rowBgClass;
-
-      if (!entry) {
-        return (
-          <td
-            key={wk.id}
-            className={`p-0 border-b border-b-slate-200 border-r border-r-slate-100 last:border-r-0 ${cellBgClass}`}
-          >
-            <button
-              type="button"
-              onClick={() => onClickCell(ex.id, wk.id)}
-              aria-label={`Log ${ex.name} for week of ${formatShortDate(wk.startDate)}`}
-              className={`w-full ${
-                compact ? 'min-h-[50px] md:min-h-[52px]' : 'min-h-[58px] md:min-h-[60px]'
-              } px-2 md:px-3 py-2 flex items-center justify-end text-xs text-slate-300 hover:text-orange-600 hover:bg-orange-50/50 transition-colors cursor-pointer group focus-visible:outline-2 focus-visible:outline-orange-600`}
-            >
-              <span className="group-hover:hidden">—</span>
-              <span className="hidden group-hover:inline font-medium">+ Log</span>
-            </button>
-          </td>
-        );
-      }
-
-      const deltaMaxKg = getMaxDeltaFromPriorWeek(ex.id, weekIdx, entry.maxWeightKg);
-
+  const renderWeightSummary = (exerciseId: string, catStyle: CategoryTagStyle) => {
+    const latest = getLatestLoggedForExercise(exerciseId);
+    if (!latest) {
       return (
-        <td
-          key={wk.id}
-          className={`p-0 border-b border-b-slate-200 border-r border-r-slate-100 last:border-r-0 ${cellBgClass}`}
-        >
-          <button
-            type="button"
-            onClick={() => onClickCell(ex.id, wk.id)}
-            title={entry.notes ? `Note: ${entry.notes}` : 'Click to edit'}
-            className={`relative w-full ${
-              compact ? 'min-h-[50px] md:min-h-[52px]' : 'min-h-[58px] md:min-h-[60px]'
-            } pl-4 pr-2 md:pl-6 md:pr-3 py-2 flex items-center justify-end text-right hover:bg-slate-100/60 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-orange-600`}
-          >
-            <div className="w-full flex flex-col items-end">
-              {entry.notes && entry.notes.trim().length > 0 && (
-                <span
-                  className="absolute bottom-1.5 left-1.5 md:left-2 text-slate-300"
-                  title={entry.notes}
-                  aria-label={`Nota: ${entry.notes}`}
-                >
-                  <NoteBubbleIcon className="w-2.5 h-2.5" />
-                </span>
-              )}
-
-                <div className="flex items-center justify-end gap-1 whitespace-nowrap">
-                  {entry.minIcons && entry.minIcons.length > 0 && (
-                    <span className="inline-flex items-center gap-0.5 shrink-0">
-                      {entry.minIcons.map((iconId) => {
-                        const opt = ENTRY_ICON_MAP.get(iconId);
-                        if (!opt) return null;
-                        const IconComp = opt.Icon;
-                        return (
-                          <span key={iconId} title={`Mín: ${opt.label}`} aria-label={`Mín: ${opt.label}`}>
-                            <IconComp
-                              className={`w-3 h-3 md:w-3.5 md:h-3.5 ${opt.colorClass}`}
-                              aria-hidden="true"
-                            />
-                          </span>
-                        );
-                      })}
-                    </span>
-                  )}
-
-                  <span className="font-mono tabular-nums text-xs md:text-[13px] font-semibold text-slate-900 leading-none">
-                    {formatWeightRangeValues(entry.minWeightKg, entry.maxWeightKg)}
-                  </span>
-                  <span className="text-[10px] md:text-[11px] text-slate-500 leading-none">kg</span>
-
-                  {entry.icons && entry.icons.length > 0 && (
-                    <span className="inline-flex items-center gap-0.5 shrink-0">
-                      {entry.icons.map((iconId) => {
-                        const opt = ENTRY_ICON_MAP.get(iconId);
-                        if (!opt) return null;
-                        const IconComp = opt.Icon;
-                        return (
-                          <span key={iconId} title={opt.label} aria-label={opt.label}>
-                            <IconComp
-                              className={`w-3 h-3 md:w-3.5 md:h-3.5 ${opt.colorClass}`}
-                              aria-hidden="true"
-                            />
-                          </span>
-                        );
-                      })}
-                    </span>
-                  )}
-                </div>
-
-                <div className="mt-1 text-[10px] md:text-[11px] font-mono tabular-nums">
-                  {deltaMaxKg === null ? (
-                    <span className="text-slate-400">Base</span>
-                  ) : (
-                    <span
-                      className={`font-medium ${
-                        deltaMaxKg > 0.01
-                          ? 'text-emerald-700'
-                          : deltaMaxKg < -0.01
-                          ? 'text-amber-700'
-                          : 'text-slate-500'
-                      }`}
-                    >
-                      {deltaMaxKg > 0.01 || deltaMaxKg < -0.01
-                        ? `${formatDeltaKg(deltaMaxKg)} max`
-                        : 'Same max'}
-                    </span>
-                  )}
-              </div>
-            </div>
-          </button>
-        </td>
+        <span className={`text-xs font-medium whitespace-nowrap ${catStyle.subduedTextClass}`}>
+          Ver pesos
+        </span>
       );
-    });
+    }
+
+    const { week, entry } = latest;
+    return (
+      <div className="text-right">
+        <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+          {entry.minIcons && entry.minIcons.length > 0 && (
+            <span className="inline-flex items-center gap-0.5 shrink-0">
+              {entry.minIcons.map((iconId) => {
+                const opt = ENTRY_ICON_MAP.get(iconId);
+                if (!opt) return null;
+                const IconComp = opt.Icon;
+                return (
+                  <span key={iconId} title={`Mín: ${opt.label}`} aria-label={`Mín: ${opt.label}`}>
+                    <IconComp
+                      className={`w-3 h-3 md:w-3.5 md:h-3.5 ${
+                        catStyle.isDark ? opt.darkColorClass : opt.colorClass
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </span>
+                );
+              })}
+            </span>
+          )}
+
+          <span
+            className={`font-mono tabular-nums text-xs sm:text-sm font-semibold leading-none ${catStyle.textClass}`}
+          >
+            {formatWeightRangeValues(entry.minWeightKg, entry.maxWeightKg)}
+          </span>
+          <span className={`text-[11px] leading-none ${catStyle.mutedTextClass}`}>kg</span>
+
+          {entry.icons && entry.icons.length > 0 && (
+            <span className="inline-flex items-center gap-0.5 shrink-0">
+              {entry.icons.map((iconId) => {
+                const opt = ENTRY_ICON_MAP.get(iconId);
+                if (!opt) return null;
+                const IconComp = opt.Icon;
+                return (
+                  <span key={iconId} title={opt.label} aria-label={opt.label}>
+                    <IconComp
+                      className={`w-3 h-3 md:w-3.5 md:h-3.5 ${
+                        catStyle.isDark ? opt.darkColorClass : opt.colorClass
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </span>
+                );
+              })}
+            </span>
+          )}
+        </div>
+        <div className={`mt-0.5 text-[11px] font-mono ${catStyle.subduedTextClass}`}>
+          {formatShortDate(week.startDate)}
+        </div>
+      </div>
+    );
   };
 
   return (
     <section id="grid" aria-labelledby="matrix-heading" className="space-y-4">
       <h1 id="matrix-heading" className="sr-only">
-        Week-by-Week Weight Matrix
+        Exercises & Weights
       </h1>
 
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -506,8 +396,6 @@ export function WeeklyMatrix({
                       className={`pr-1.5 pl-0.5 py-1.5 min-h-[34px] rounded-r-md flex items-center justify-center transition-colors cursor-pointer ${
                         isMenuOpen
                           ? 'text-slate-900'
-                          : active
-                          ? 'text-slate-400 hover:text-slate-700'
                           : 'text-slate-400 hover:text-slate-700'
                       }`}
                     >
@@ -620,6 +508,7 @@ export function WeeklyMatrix({
         >
           {CATEGORY_FILTERS.map((cat) => {
             const active = categoryFilter === cat;
+            const catStyle = cat === 'All' ? null : getCategoryTagStyle(cat);
             return (
               <button
                 key={cat}
@@ -629,7 +518,9 @@ export function WeeklyMatrix({
                 onClick={() => onChangeCategoryFilter(cat)}
                 className={`px-3.5 py-1.5 min-h-[34px] text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   active
-                    ? 'bg-white text-slate-900 shadow-xs'
+                    ? catStyle
+                      ? `${catStyle.bgClass} ${catStyle.textClass} shadow-xs`
+                      : 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -641,7 +532,7 @@ export function WeeklyMatrix({
       </div>
 
       {filteredExercises.length === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-xl p-10 text-center">
+        <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center">
           <h2 className="font-display text-lg font-semibold text-slate-900">
             {exercises.length === 0 ? 'No exercises in this sheet yet' : 'No exercises in this category'}
           </h2>
@@ -656,7 +547,7 @@ export function WeeklyMatrix({
               onClick={onOpenAddExercise}
               className="px-4 py-2 min-h-[40px] rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 transition-colors cursor-pointer"
             >
-              New Exercise
+              + New
             </button>
             {exercises.length > 0 && categoryFilter !== 'All' && (
               <button
@@ -670,338 +561,219 @@ export function WeeklyMatrix({
           </div>
         </div>
       ) : (
-        <div className="relative bg-white border border-slate-200 rounded-xl overflow-hidden">
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-3 px-1">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+              <span>Exercises</span>
+              <span className="font-normal text-slate-400">· {filteredExercises.length}</span>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenAddExercise}
+              className="px-3.5 py-1.5 min-h-[36px] rounded-lg bg-slate-900 text-xs font-semibold text-white hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              + New
+            </button>
+          </div>
 
-          <div
-            ref={tableScrollRef}
-            className="overflow-x-auto overscroll-x-contain touch-manipulation"
-            onScroll={handleHorizontalScroll}
-          >
-            <table className="w-full border-separate border-spacing-0 text-left">
-              <thead>
-                <tr>
-                  <th
-                    scope="col"
-                    data-sticky-exercise-col
-                    className="sticky left-0 z-40 bg-slate-50 min-w-[140px] w-[140px] max-w-[140px] md:min-w-[230px] md:w-[230px] md:max-w-none px-3 md:px-4 py-2.5 text-xs font-semibold text-slate-600 border-b border-r border-slate-200 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.08)]"
+          <div className="space-y-2.5 sm:space-y-3">
+            {filteredExercises.map((ex) => {
+              const isSelectedRow = ex.id === selectedExerciseId;
+              const isExpanded = expandedSet.has(ex.id);
+              const alternatives = alternativesByParent.get(ex.id) ?? [];
+              const catStyle = getCategoryTagStyle(ex.category);
+
+              return (
+                <div key={ex.id} className="space-y-2">
+                  <div
+                    className={`relative rounded-2xl shadow-xs transition-all overflow-hidden group ${catStyle.bgClass} ${catStyle.hoverBgClass} ${catStyle.borderClass} ${
+                      isSelectedRow ? 'ring-2 ring-slate-900 ring-offset-2 ring-offset-slate-50' : ''
+                    }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span>Exercise</span>
-                      <button
-                        type="button"
-                        onClick={onOpenAddExercise}
-                        className="px-2.5 py-1 rounded-md bg-slate-900 text-[11px] font-semibold text-white hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                      >
-                        + New
-                      </button>
-                    </div>
-                  </th>
-                  {weeks.map((wk) => {
-                    const isActive = wk.id === activeWeekId;
-                    return (
-                      <th
-                        key={wk.id}
-                        scope="col"
-                        data-week-col={wk.id}
-                        className={`min-w-[114px] md:min-w-[152px] p-0 text-right border-b border-b-slate-200 border-r border-r-slate-100 last:border-r-0 transition-colors ${
-                          isActive ? 'bg-orange-50' : 'bg-slate-50'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => onSelectActiveWeek(wk.id)}
-                          title={`Set week of ${formatShortDate(wk.startDate)} as active week`}
-                          className="w-full h-full px-2 md:px-3 py-2.5 text-right group cursor-pointer focus-visible:outline-2 focus-visible:outline-orange-600 rounded"
-                        >
-                          <div className="flex items-center justify-end gap-1.5">
-                            {isActive && (
-                              <span className="text-[10px] md:text-[11px] font-semibold text-orange-600">
-                                Active
-                              </span>
-                            )}
+                    <button
+                      type="button"
+                      onClick={() => onSelectExercise(ex.id)}
+                      aria-label={`Ver pesos de ${ex.name}`}
+                      className="absolute inset-0 rounded-2xl cursor-pointer focus-visible:outline-2 focus-visible:outline-orange-500"
+                    />
+
+                    <div className="relative z-10 pointer-events-none px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className={`text-sm sm:text-[15px] font-semibold truncate ${catStyle.textClass}`}
+                          >
+                            {ex.name}
+                          </span>
+                          {ex.notes && ex.notes.length > 0 && (
                             <span
-                              className={`font-mono text-xs font-semibold ${
-                                isActive ? 'text-slate-900' : 'text-slate-700 group-hover:text-slate-900'
-                              }`}
+                              title={ex.notes.join(' · ')}
+                              aria-label={`Notes: ${ex.notes.join(' · ')}`}
+                              className={`${catStyle.subduedTextClass} shrink-0`}
                             >
-                              {formatShortDate(wk.startDate)}
+                              <NoteBubbleIcon className="w-3 h-3" />
                             </span>
-                          </div>
-                        </button>
-                      </th>
-                    );
-                  })}
-                </tr>
-              </thead>
-
-              <tbody className="[&_tr:last-child>th]:border-b-0 [&_tr:last-child>td]:border-b-0">
-                {filteredExercises.map((ex) => {
-                  const isSelectedRow = ex.id === selectedExerciseId;
-                  const isExpanded = expandedSet.has(ex.id);
-                  const alternatives = alternativesByParent.get(ex.id) ?? [];
-                  const rowBgClass = isSelectedRow ? 'bg-orange-50' : 'bg-white';
-
-                  return (
-                    <React.Fragment key={ex.id}>
-                      <tr
-                        className={`transition-colors ${
-                          isSelectedRow ? 'bg-orange-50' : 'hover:bg-slate-50/60'
-                        }`}
-                      >
-                        <th
-                          scope="row"
-                          className={`sticky left-0 z-30 p-0 font-normal border-b border-r border-slate-200 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.08)] transition-colors min-w-[140px] w-[140px] max-w-[140px] md:min-w-[230px] md:w-[230px] md:max-w-none ${rowBgClass}`}
-                        >
-                          <div className="relative min-h-[58px] md:min-h-[60px]">
-                            <span
-                              aria-hidden="true"
-                              className={`md:hidden pointer-events-none absolute top-0 bottom-0 left-full ml-[1px] w-3 bg-gradient-to-r ${
-                                isSelectedRow
-                                  ? 'from-orange-50 via-orange-50/75 to-transparent'
-                                  : 'from-white via-white/75 to-transparent'
-                              }`}
-                            />
+                          )}
+                        </div>
+                        <div className="mt-0.5 flex items-center gap-0.5 min-w-0">
+                          <span className={`text-xs truncate ${catStyle.mutedTextClass}`}>
+                            {ex.equipment}
+                          </span>
+                          {alternatives.length > 0 && (
                             <button
                               type="button"
-                              onClick={() => onSelectExercise(ex.id)}
-                              className="w-full px-3 md:px-4 pt-2.5 md:pt-3 pb-1 text-left group cursor-pointer focus-visible:outline-2 focus-visible:outline-orange-600 rounded"
+                              onClick={() => onToggleExpandExercise(ex.id)}
+                              aria-expanded={isExpanded}
+                              aria-label={
+                                isExpanded
+                                  ? `Ocultar alternativas de ${ex.name}`
+                                  : `Ver alternativas de ${ex.name}`
+                              }
+                              title={
+                                alternatives.length === 1
+                                  ? `1 alternativa: ${alternatives[0].name}`
+                                  : `${alternatives.length} alternativas`
+                              }
+                              className={`pointer-events-auto relative z-20 inline-flex items-center justify-center py-1 pl-0.5 pr-1 -my-1 rounded-md transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-orange-500 shrink-0 ${catStyle.altIconClass} ${catStyle.buttonHoverClass}`}
                             >
-                              <div className="flex items-center justify-between gap-1.5 md:gap-2">
-                                <span
-                                  className={`text-[13px] md:text-sm font-semibold truncate ${
-                                    isSelectedRow
-                                      ? 'text-orange-700'
-                                      : 'text-slate-900 group-hover:text-orange-600'
-                                  }`}
-                                >
-                                  {ex.name}
-                                </span>
+                              <AlternativeIcon className="w-2.5 h-2.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+                        {renderWeightSummary(ex.id, catStyle)}
+                        <ChevronRight
+                          className={`w-4 h-4 shrink-0 transition-transform group-hover:translate-x-0.5 ${catStyle.mutedTextClass}`}
+                          aria-hidden="true"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {isExpanded && (
+                    <div className="pl-5 sm:pl-8 space-y-2">
+                      {alternatives.map((alt) => {
+                        const isAltSelected = alt.id === selectedExerciseId;
+                        const isMenuOpen = openAltMenuId === alt.id;
+                        const altStyle = getCategoryTagStyle(alt.category);
+
+                        return (
+                          <div
+                            key={alt.id}
+                            className={`relative rounded-2xl shadow-xs transition-all flex items-center ${altStyle.bgClass} ${altStyle.borderClass} ${
+                              isAltSelected
+                                ? 'ring-2 ring-slate-900 ring-offset-2 ring-offset-slate-50'
+                                : ''
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => onSelectExercise(alt.id)}
+                              className={`flex-1 min-w-0 pl-4 pr-2 py-3 rounded-l-2xl flex items-center justify-between gap-3 text-left group cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-orange-500 ${altStyle.hoverBgClass}`}
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <AlternativeIcon
+                                    className={`w-2.5 h-2.5 shrink-0 ${altStyle.mutedTextClass}`}
+                                  />
+                                  <span
+                                    className={`text-xs sm:text-sm font-semibold truncate ${altStyle.textClass}`}
+                                  >
+                                    {alt.name}
+                                  </span>
+                                  {alt.notes && alt.notes.length > 0 && (
+                                    <span
+                                      title={alt.notes.join(' · ')}
+                                      aria-label={`Notes: ${alt.notes.join(' · ')}`}
+                                      className={`${altStyle.subduedTextClass} shrink-0`}
+                                    >
+                                      <NoteBubbleIcon className="w-2.5 h-2.5" />
+                                    </span>
+                                  )}
+                                </div>
+                                <div className={`mt-0.5 text-[11px] truncate ${altStyle.mutedTextClass}`}>
+                                  {alt.equipment}
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-2 shrink-0">
+                                {renderWeightSummary(alt.id, altStyle)}
                                 <ChevronRight
-                                  className={`w-3.5 h-3.5 shrink-0 transition-transform ${
-                                    isSelectedRow
-                                      ? 'text-orange-600 translate-x-0.5'
-                                      : 'text-slate-300 group-hover:text-slate-500'
-                                  }`}
+                                  className={`w-4 h-4 shrink-0 transition-transform group-hover:translate-x-0.5 ${altStyle.mutedTextClass}`}
                                   aria-hidden="true"
                                 />
-                              </div>
-                              <div className="mt-0.5 text-[11px] md:text-xs text-slate-500 truncate">
-                                {ex.category} · {ex.equipment}
                               </div>
                             </button>
 
-                            <div className="px-3 md:px-4 pb-2 md:pb-2.5 flex items-center gap-1.5 text-slate-400">
+                            <div data-alt-menu-root className="relative pr-2 sm:pr-2.5 shrink-0">
                               <button
                                 type="button"
-                                onClick={() => onToggleExpandExercise(ex.id)}
-                                aria-expanded={isExpanded}
-                                aria-label={
-                                  isExpanded
-                                    ? `Ocultar alternativas de ${ex.name}`
-                                    : `Ver alternativas de ${ex.name}`
+                                onClick={() =>
+                                  setOpenAltMenuId((prev) => (prev === alt.id ? null : alt.id))
                                 }
-                                title={isExpanded ? 'Ocultar alternativas' : 'Alternativas'}
-                                className="inline-flex items-center gap-1 p-0.5 -ml-0.5 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-orange-600"
+                                aria-haspopup="menu"
+                                aria-expanded={isMenuOpen}
+                                aria-label={`Opciones para ${alt.name}`}
+                                className={`min-h-[40px] min-w-[36px] flex items-center justify-center rounded-xl transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-orange-500 ${altStyle.mutedTextClass} ${altStyle.buttonHoverClass}`}
                               >
-                                <ChevronDown
-                                  className={`w-3.5 h-3.5 transition-transform ${
-                                    isExpanded ? 'rotate-180 text-orange-600' : ''
-                                  }`}
-                                  aria-hidden="true"
-                                />
-                                {alternatives.length > 0 && (
-                                  <span
-                                    title={
-                                      alternatives.length === 1
-                                        ? `1 alternativa: ${alternatives[0].name}`
-                                        : `${alternatives.length} alternativas`
-                                    }
-                                    aria-label={`${alternatives.length} alternativas`}
-                                  >
-                                    <AlternativeIcon className="w-3 h-3" />
-                                  </span>
-                                )}
+                                <MoreVertical className="w-4 h-4" aria-hidden="true" />
                               </button>
 
-                              {ex.notes && ex.notes.length > 0 && (
-                                <button
-                                  type="button"
-                                  onClick={() => onSelectExercise(ex.id)}
-                                  title={ex.notes.join(' · ')}
-                                  aria-label={`Notes: ${ex.notes.join(' · ')}`}
-                                  className="inline-flex items-center p-0.5 rounded text-slate-300 hover:text-slate-400 cursor-pointer"
+                              {isMenuOpen && (
+                                <div
+                                  role="menu"
+                                  aria-label={`Acciones para ${alt.name}`}
+                                  className="absolute right-1 top-full mt-1 w-48 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-40"
                                 >
-                                  <NoteBubbleIcon className="w-2.5 h-2.5" />
-                                </button>
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      setOpenAltMenuId(null);
+                                      onPromoteAlternative(alt.id);
+                                    }}
+                                    className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                                  >
+                                    <ArrowUpDown
+                                      className="w-3.5 h-3.5 text-slate-500 shrink-0"
+                                      aria-hidden="true"
+                                    />
+                                    <span>Transformar en principal</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      setOpenAltMenuId(null);
+                                      onDeleteAlternative(alt.id);
+                                    }}
+                                    className="w-full px-3 py-2 text-left text-xs font-medium text-red-600 hover:bg-red-50 flex items-center gap-2 cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                    <span>Eliminar</span>
+                                  </button>
+                                </div>
                               )}
                             </div>
                           </div>
-                        </th>
+                        );
+                      })}
 
-                        {renderWeekCells(ex, rowBgClass)}
-                      </tr>
-
-                      {isExpanded && (
-                        <>
-                          {alternatives.map((alt) => {
-                            const isAltSelected = alt.id === selectedExerciseId;
-                            const isMenuOpen = openAltMenuId === alt.id;
-                            const altBgClass = isAltSelected ? 'bg-orange-50' : 'bg-slate-50';
-                            return (
-                              <tr
-                                key={alt.id}
-                                className={`transition-colors ${altBgClass}`}
-                              >
-                                <th
-                                  scope="row"
-                                  className={`sticky left-0 ${
-                                    isMenuOpen ? 'z-40' : 'z-30'
-                                  } p-0 font-normal border-b border-r border-slate-200 border-l-2 border-l-slate-300 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.08)] transition-colors min-w-[140px] w-[140px] max-w-[140px] md:min-w-[230px] md:w-[230px] md:max-w-none ${altBgClass}`}
-                                >
-                                  <div className="relative min-h-[50px] md:min-h-[52px] flex flex-col justify-center">
-                                    <span
-                                      aria-hidden="true"
-                                      className={`md:hidden pointer-events-none absolute top-0 bottom-0 left-full ml-[1px] w-3 bg-gradient-to-r ${
-                                        isAltSelected
-                                          ? 'from-orange-50 via-orange-50/75 to-transparent'
-                                          : 'from-slate-50 via-slate-50/75 to-transparent'
-                                      }`}
-                                    />
-                                    <button
-                                      type="button"
-                                      onClick={() => onSelectExercise(alt.id)}
-                                      className="w-full pl-3.5 pr-7 md:pl-7 md:pr-9 py-2 md:py-2.5 text-left group cursor-pointer focus-visible:outline-2 focus-visible:outline-orange-600 rounded"
-                                    >
-                                      <div
-                                        className={`text-xs font-semibold truncate ${
-                                          isAltSelected
-                                            ? 'text-orange-700'
-                                            : 'text-slate-800 group-hover:text-orange-600'
-                                        }`}
-                                      >
-                                        {alt.name}
-                                      </div>
-                                      <div className="mt-0.5 text-[10px] md:text-[11px] text-slate-500 truncate">
-                                        {alt.category} · {alt.equipment}
-                                      </div>
-                                      {alt.notes && alt.notes.length > 0 && (
-                                        <div
-                                          className="mt-1 flex items-center text-slate-300"
-                                          title={alt.notes.join(' · ')}
-                                          aria-label={`Notes: ${alt.notes.join(' · ')}`}
-                                        >
-                                          <NoteBubbleIcon className="w-2.5 h-2.5" />
-                                        </div>
-                                      )}
-                                    </button>
-
-                                    <div
-                                      data-alt-menu-root
-                                      className="absolute right-1 md:right-2 top-1/2 -translate-y-1/2"
-                                    >
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setOpenAltMenuId((prev) =>
-                                            prev === alt.id ? null : alt.id
-                                          )
-                                        }
-                                        aria-haspopup="menu"
-                                        aria-expanded={isMenuOpen}
-                                        aria-label={`Opciones para ${alt.name}`}
-                                        className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-orange-600"
-                                      >
-                                        <MoreVertical className="w-3.5 h-3.5" aria-hidden="true" />
-                                      </button>
-
-                                      {isMenuOpen && (
-                                        <div
-                                          role="menu"
-                                          aria-label={`Acciones para ${alt.name}`}
-                                          className="absolute left-0 md:left-auto md:right-0 top-full mt-1 w-48 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-40"
-                                        >
-                                          <button
-                                            type="button"
-                                            role="menuitem"
-                                            onClick={() => {
-                                              setOpenAltMenuId(null);
-                                              onPromoteAlternative(alt.id);
-                                            }}
-                                            className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-                                          >
-                                            <ArrowUpDown
-                                              className="w-3.5 h-3.5 text-slate-500 shrink-0"
-                                              aria-hidden="true"
-                                            />
-                                            <span>Transformar en principal</span>
-                                          </button>
-                                          <button
-                                            type="button"
-                                            role="menuitem"
-                                            onClick={() => {
-                                              setOpenAltMenuId(null);
-                                              onDeleteAlternative(alt.id);
-                                            }}
-                                            className="w-full px-3 py-2 text-left text-xs font-medium text-red-600 hover:bg-red-50 flex items-center gap-2 cursor-pointer"
-                                          >
-                                            <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                                            <span>Eliminar</span>
-                                          </button>
-                                        </div>
-                                      )}
-                                    </div>
-                                  </div>
-                                </th>
-
-                                {renderWeekCells(alt, altBgClass, true)}
-                              </tr>
-                            );
-                          })}
-
-                          <tr className="bg-slate-50">
-                            <th
-                              scope="row"
-                              className="sticky left-0 z-30 p-0 font-normal border-b border-r border-slate-200 border-l-2 border-l-orange-300 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.08)] bg-slate-50 min-w-[140px] w-[140px] max-w-[140px] md:min-w-[230px] md:w-[230px] md:max-w-none"
-                            >
-                              <div className="relative min-h-[46px] flex items-center pl-3.5 pr-3 md:pl-7 md:pr-4 py-2">
-                                <span
-                                  aria-hidden="true"
-                                  className="md:hidden pointer-events-none absolute top-0 bottom-0 left-full ml-[1px] w-3 bg-gradient-to-r from-slate-50 via-slate-50/75 to-transparent"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => onOpenAddAlternative(ex)}
-                                  className="w-full py-1.5 text-left flex items-center gap-1.5 text-[11px] md:text-xs font-medium text-orange-600 hover:text-orange-700 cursor-pointer focus-visible:outline-2 focus-visible:outline-orange-600 rounded"
-                                >
-                                  <Plus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                                  <span className="truncate">Nueva alternativa</span>
-                                </button>
-                              </div>
-                            </th>
-
-                            {weeks.map((wk) => (
-                              <td
-                                key={wk.id}
-                                className="p-0 border-b border-b-slate-200 border-r border-r-slate-100 last:border-r-0 bg-slate-50"
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() => onOpenAddAlternative(ex)}
-                                  aria-label={`Nueva alternativa para ${ex.name}`}
-                                  className="w-full min-h-[46px] px-2 md:px-3 py-2 flex items-center justify-end text-xs text-slate-300 hover:text-orange-600 hover:bg-orange-50/30 transition-colors cursor-pointer"
-                                >
-                                  —
-                                </button>
-                              </td>
-                            ))}
-                          </tr>
-                        </>
-                      )}
-                    </React.Fragment>
-                  );
-                })}
-              </tbody>
-            </table>
+                      <button
+                        type="button"
+                        onClick={() => onOpenAddAlternative(ex)}
+                        className="w-full px-4 py-2.5 rounded-2xl border border-dashed border-slate-300 bg-white/80 hover:bg-white text-left flex items-center gap-1.5 text-xs font-medium text-orange-600 hover:text-orange-700 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-orange-600"
+                      >
+                        <Plus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>Nueva alternativa</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       )}

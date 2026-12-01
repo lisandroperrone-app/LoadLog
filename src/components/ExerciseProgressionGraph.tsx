@@ -16,6 +16,7 @@ interface ExerciseProgressionGraphProps {
   onClickWeek?: (weekId: string) => void;
   compact?: boolean;
   statsMode?: 'full' | 'modal';
+  surfaceTone?: 'light' | 'dark';
 }
 
 export function ExerciseProgressionGraph({
@@ -25,7 +26,14 @@ export function ExerciseProgressionGraph({
   onClickWeek,
   compact = false,
   statsMode = 'full',
+  surfaceTone = 'light',
 }: ExerciseProgressionGraphProps) {
+  const isDark = surfaceTone === 'dark';
+  const maxStroke = isDark ? '#FDBA74' : '#EA580C';
+  const minStroke = isDark ? 'rgba(255, 255, 255, 0.78)' : '#64748B';
+  const gridStroke = isDark ? 'rgba(255, 255, 255, 0.16)' : '#E2E8F0';
+  const guideStroke = isDark ? 'rgba(255, 255, 255, 0.35)' : '#CBD5E1';
+  const pointFillDefault = isDark ? '#0F172A' : '#FFFFFF';
   const [hoveredWeekId, setHoveredWeekId] = useState<string | null>(null);
 
   const {
@@ -151,12 +159,22 @@ export function ExerciseProgressionGraph({
         {statsMode === 'modal' ? (
           <div className="flex flex-wrap items-center gap-6 text-sm">
             <div>
-              <span className="text-xs text-slate-500 block">Peak Max</span>
-              <span className="font-mono tabular-nums font-semibold text-slate-900">
+              <span className={`text-xs block ${isDark ? 'text-white/75' : 'text-slate-500'}`}>
+                Peak Max
+              </span>
+              <span
+                className={`font-mono tabular-nums font-semibold ${
+                  isDark ? 'text-white' : 'text-slate-900'
+                }`}
+              >
                 {peakPoint ? (
                   <>
                     {formatWeightKg(peakPoint.entry.maxWeightKg)}
-                    <span className="text-xs font-normal text-slate-500 ml-1.5">
+                    <span
+                      className={`text-xs font-normal ml-1.5 ${
+                        isDark ? 'text-white/75' : 'text-slate-500'
+                      }`}
+                    >
                       · {formatShortDate(peakPoint.week.startDate)}
                     </span>
                   </>
@@ -166,8 +184,14 @@ export function ExerciseProgressionGraph({
               </span>
             </div>
             <div>
-              <span className="text-xs text-slate-500 block">Last Max</span>
-              <span className="font-mono tabular-nums font-semibold text-orange-600">
+              <span className={`text-xs block ${isDark ? 'text-white/75' : 'text-slate-500'}`}>
+                Last Max
+              </span>
+              <span
+                className={`font-mono tabular-nums font-semibold ${
+                  isDark ? 'text-amber-300' : 'text-orange-600'
+                }`}
+              >
                 {latestPoint ? formatWeightKg(latestPoint.entry.maxWeightKg) : '—'}
               </span>
             </div>
@@ -175,19 +199,33 @@ export function ExerciseProgressionGraph({
         ) : (
           <div className="flex flex-wrap items-center gap-6 text-sm">
             <div>
-              <span className="text-xs text-slate-500 block">Peak Max</span>
-              <span className="font-mono tabular-nums font-semibold text-slate-900">
+              <span className={`text-xs block ${isDark ? 'text-white/75' : 'text-slate-500'}`}>
+                Peak Max
+              </span>
+              <span
+                className={`font-mono tabular-nums font-semibold ${
+                  isDark ? 'text-white' : 'text-slate-900'
+                }`}
+              >
                 {allTimeBestMaxKg > 0 ? formatWeightKg(allTimeBestMaxKg) : '—'}
               </span>
             </div>
             <div>
-              <span className="text-xs text-slate-500 block">Max Change</span>
+              <span className={`text-xs block ${isDark ? 'text-white/75' : 'text-slate-500'}`}>
+                Max Change
+              </span>
               <span
                 className={`font-mono tabular-nums font-semibold ${
                   totalMaxGainKg > 0.01
-                    ? 'text-emerald-700'
+                    ? isDark
+                      ? 'text-emerald-300'
+                      : 'text-emerald-700'
                     : totalMaxGainKg < -0.01
-                    ? 'text-amber-700'
+                    ? isDark
+                      ? 'text-amber-300'
+                      : 'text-amber-700'
+                    : isDark
+                    ? 'text-white'
                     : 'text-slate-900'
                 }`}
               >
@@ -195,10 +233,14 @@ export function ExerciseProgressionGraph({
               </span>
             </div>
             <div>
-              <span className="text-xs text-slate-500 block">
+              <span className={`text-xs block ${isDark ? 'text-white/75' : 'text-slate-500'}`}>
                 {activePoint ? formatShortDate(activePoint.week.startDate) : 'Selected Week'}
               </span>
-              <span className="font-mono tabular-nums font-semibold text-orange-600">
+              <span
+                className={`font-mono tabular-nums font-semibold ${
+                  isDark ? 'text-amber-300' : 'text-orange-600'
+                }`}
+              >
                 {activePoint
                   ? formatWeightRangeKg(
                       activePoint.entry.minWeightKg,
@@ -210,14 +252,19 @@ export function ExerciseProgressionGraph({
           </div>
         )}
 
-        <div className="flex items-center gap-4 text-xs text-slate-500">
+        <div className={`flex items-center gap-4 text-xs ${isDark ? 'text-white/80' : 'text-slate-500'}`}>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-0.5 bg-orange-600 inline-block" aria-hidden="true" />
+            <span
+              className={`w-3 h-0.5 inline-block ${isDark ? 'bg-amber-300' : 'bg-orange-600'}`}
+              aria-hidden="true"
+            />
             <span>Max (kg)</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span
-              className="w-3 h-0.5 border-t-2 border-dashed border-slate-500 inline-block"
+              className={`w-3 h-0.5 border-t-2 border-dashed inline-block ${
+                isDark ? 'border-white/80' : 'border-slate-500'
+              }`}
               aria-hidden="true"
             />
             <span>Min (kg)</span>
@@ -226,15 +273,25 @@ export function ExerciseProgressionGraph({
       </div>
 
       {points.length === 0 ? (
-        <div className="py-8 px-4 text-center border border-dashed border-slate-200 rounded-xl bg-slate-50/50">
-          <p className="text-sm text-slate-600">
+        <div
+          className={`py-8 px-4 text-center border border-dashed rounded-xl ${
+            isDark
+              ? 'border-white/25 bg-black/10'
+              : 'border-slate-300/70 bg-black/5'
+          }`}
+        >
+          <p className={`text-sm ${isDark ? 'text-white/85' : 'text-slate-700'}`}>
             No weekly entries recorded for {exercise.name} yet.
           </p>
           {onClickWeek && weeks[0] && (
             <button
               type="button"
               onClick={() => onClickWeek(weeks[0].id)}
-              className="mt-3 px-4 py-2 min-h-[38px] rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 transition-colors cursor-pointer"
+              className={`mt-3 px-4 py-2 min-h-[38px] rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                isDark
+                  ? 'bg-white text-slate-900 hover:bg-white/90'
+                  : 'bg-slate-900 text-white hover:bg-slate-800'
+              }`}
             >
               Log First Week
             </button>
@@ -257,7 +314,7 @@ export function ExerciseProgressionGraph({
                     y1={y}
                     x2={width - padRight}
                     y2={y}
-                    stroke="#E2E8F0"
+                    stroke={gridStroke}
                     strokeDasharray={i === 0 ? undefined : '4 4'}
                     strokeWidth={1}
                   />
@@ -265,7 +322,9 @@ export function ExerciseProgressionGraph({
                     x={padLeft - 10}
                     y={y + 4}
                     textAnchor="end"
-                    className="fill-slate-500 text-[11px] font-mono tabular-nums"
+                    className={`text-[11px] font-mono tabular-nums ${
+                      isDark ? 'fill-white/75' : 'fill-slate-600'
+                    }`}
                   >
                     {formatNumber(Math.round(tick * 10) / 10)}
                   </text>
@@ -283,7 +342,13 @@ export function ExerciseProgressionGraph({
                   y={height - 12}
                   textAnchor="middle"
                   className={`text-[11px] font-mono ${
-                    hasData ? 'fill-slate-700 font-medium' : 'fill-slate-400'
+                    hasData
+                      ? isDark
+                        ? 'fill-white font-medium'
+                        : 'fill-slate-800 font-medium'
+                      : isDark
+                      ? 'fill-white/55'
+                      : 'fill-slate-500'
                   }`}
                 >
                   {formatShortDate(wk.startDate)}
@@ -291,13 +356,19 @@ export function ExerciseProgressionGraph({
               );
             })}
 
-            {bandPath && <path d={bandPath} fill="#EA580C" fillOpacity={0.1} />}
+            {bandPath && (
+              <path
+                d={bandPath}
+                fill={maxStroke}
+                fillOpacity={isDark ? 0.16 : 0.1}
+              />
+            )}
 
             {points.length >= 2 && (
               <>
                 <polyline
                   fill="none"
-                  stroke="#64748B"
+                  stroke={minStroke}
                   strokeWidth={1.75}
                   strokeDasharray="4 4"
                   strokeLinejoin="round"
@@ -306,7 +377,7 @@ export function ExerciseProgressionGraph({
                 />
                 <polyline
                   fill="none"
-                  stroke="#EA580C"
+                  stroke={maxStroke}
                   strokeWidth={2.5}
                   strokeLinejoin="round"
                   strokeLinecap="round"
@@ -331,7 +402,7 @@ export function ExerciseProgressionGraph({
                       y1={padTop}
                       x2={cx}
                       y2={padTop + plotH}
-                      stroke="#CBD5E1"
+                      stroke={guideStroke}
                       strokeDasharray="3 3"
                       strokeWidth={1}
                     />
@@ -341,15 +412,15 @@ export function ExerciseProgressionGraph({
                     y1={cyMin}
                     x2={cx}
                     y2={cyMax}
-                    stroke={isFocused ? '#EA580C' : '#CBD5E1'}
+                    stroke={isFocused ? maxStroke : guideStroke}
                     strokeWidth={isFocused ? 2 : 1.5}
                   />
                   <circle
                     cx={cx}
                     cy={cyMin}
                     r={isFocused ? 4 : 3}
-                    fill="#FFFFFF"
-                    stroke="#64748B"
+                    fill={pointFillDefault}
+                    stroke={minStroke}
                     strokeWidth={2}
                   />
                   {isPR && (
@@ -358,8 +429,8 @@ export function ExerciseProgressionGraph({
                       cy={cyMax}
                       r={8}
                       fill="none"
-                      stroke="#EA580C"
-                      strokeOpacity={0.35}
+                      stroke={maxStroke}
+                      strokeOpacity={0.45}
                       strokeWidth={2}
                     />
                   )}
@@ -367,8 +438,8 @@ export function ExerciseProgressionGraph({
                     cx={cx}
                     cy={cyMax}
                     r={isFocused ? 5.5 : 4}
-                    fill={isFocused ? '#EA580C' : '#FFFFFF'}
-                    stroke="#EA580C"
+                    fill={isFocused ? maxStroke : pointFillDefault}
+                    stroke={maxStroke}
                     strokeWidth={2.5}
                   />
                   <circle

@@ -8,6 +8,7 @@ import {
   WeekColumn,
   WeeklyEntry,
 } from '../types/tracker';
+import { getCategoryTagStyle } from '../utils/categoryColors';
 import { ENTRY_ICON_MAP, ENTRY_ICON_OPTIONS, NoteBubbleIcon } from '../utils/entryIcons';
 import { formatShortDate, formatWeightValue } from '../utils/weight';
 
@@ -176,6 +177,11 @@ export function LogWeightModal({
     (e) => e.exerciseId === exerciseId && e.weekId === weekId
   );
   const selectedExercise = exercises.find((e) => e.id === exerciseId) ?? null;
+  const selectedWeek = weeks.find((w) => w.id === weekId) ?? null;
+  const activeCategory: ExerciseCategory = creatingExercise
+    ? newExCategory
+    : selectedExercise?.category ?? initialParentExercise?.category ?? 'Chest';
+  const catStyle = getCategoryTagStyle(activeCategory);
 
   const toggleIcon = (target: 'min' | 'max', id: EntryIconId) => {
     const updater = (prev: EntryIconId[]) => {
@@ -286,10 +292,8 @@ export function LogWeightModal({
               ? 'Seleccionar Obs. para peso mínimo'
               : 'Seleccionar Obs. para peso máximo'
           }
-          className={`min-h-[46px] px-2.5 rounded-xl border bg-white flex items-center gap-1.5 transition-colors cursor-pointer ${
-            isOpenMenu
-              ? 'border-orange-600 ring-1 ring-orange-600/20'
-              : 'border-slate-300 hover:border-slate-400 hover:bg-slate-50'
+          className={`min-h-[46px] px-2.5 rounded-xl border flex items-center gap-1.5 transition-colors cursor-pointer ${catStyle.fieldBgClass} ${catStyle.fieldBorderClass} ${
+            isOpenMenu ? 'ring-2 ring-white/50' : ''
           }`}
         >
           {selectedList.length > 0 ? (
@@ -301,19 +305,19 @@ export function LogWeightModal({
                 return (
                   <IconComp
                     key={iconId}
-                    className={`w-4 h-4 ${opt.colorClass}`}
+                    className={`w-4 h-4 ${catStyle.isDark ? opt.darkColorClass : opt.colorClass}`}
                     aria-hidden="true"
                   />
                 );
               })}
             </span>
           ) : (
-            <span className="text-xs font-medium text-slate-500 whitespace-nowrap">
+            <span className={`text-xs font-medium whitespace-nowrap ${catStyle.mutedTextClass}`}>
               Obs.
             </span>
           )}
           <ChevronDown
-            className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
+            className={`w-3.5 h-3.5 transition-transform ${catStyle.subduedTextClass} ${
               isOpenMenu ? 'rotate-180' : ''
             }`}
             aria-hidden="true"
@@ -380,12 +384,14 @@ export function LogWeightModal({
       aria-modal="true"
       aria-labelledby="log-modal-title"
     >
-      <div className="w-full sm:max-w-xl bg-white border border-slate-200 rounded-t-3xl sm:rounded-2xl shadow-xl overflow-visible max-h-[92vh] flex flex-col">
-        <div className="sm:hidden w-10 h-1.5 bg-slate-300 rounded-full mx-auto mt-3" />
+      <div
+        className={`w-full sm:max-w-xl rounded-t-3xl sm:rounded-2xl shadow-xl overflow-visible max-h-[92vh] flex flex-col transition-colors ${catStyle.bgClass} ${catStyle.borderClass}`}
+      >
+        <div className={`sm:hidden w-10 h-1.5 rounded-full mx-auto mt-3 ${catStyle.handleClass}`} />
 
-        <div className="px-5 sm:px-6 pt-4 sm:pt-5 pb-4 border-b border-slate-200 flex items-center justify-between gap-4">
+        <div className={`px-5 sm:px-6 pt-4 sm:pt-5 pb-4 border-b flex items-center justify-between gap-4 ${catStyle.dividerClass}`}>
           <div className="min-w-0">
-            <h2 id="log-modal-title" className="font-display text-lg font-semibold text-slate-900 truncate">
+            <h2 id="log-modal-title" className={`font-display text-lg font-semibold truncate ${catStyle.textClass}`}>
               {creatingExercise
                 ? initialParentExercise
                   ? 'Nueva alternativa'
@@ -393,13 +399,14 @@ export function LogWeightModal({
                 : selectedExercise?.name ?? 'Weights'}
             </h2>
             {creatingExercise && initialParentExercise && (
-              <p className="text-xs text-slate-500 mt-0.5 truncate">
+              <p className={`text-xs mt-0.5 truncate ${catStyle.mutedTextClass}`}>
                 Alternativa para {initialParentExercise.name}
               </p>
             )}
             {!creatingExercise && selectedExercise && (
-              <p className="text-xs text-slate-500 mt-0.5 truncate">
-                {selectedExercise.category} · {selectedExercise.equipment}
+              <p className={`text-xs mt-0.5 truncate ${catStyle.mutedTextClass}`}>
+                {selectedExercise.equipment}
+                {selectedWeek ? ` · ${formatShortDate(selectedWeek.startDate)}` : ''}
               </p>
             )}
           </div>
@@ -407,7 +414,7 @@ export function LogWeightModal({
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
+            className={`min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg transition-colors cursor-pointer ${catStyle.mutedTextClass} ${catStyle.buttonHoverClass}`}
           >
             <X className="w-5 h-5" />
           </button>
@@ -417,7 +424,7 @@ export function LogWeightModal({
           {creatingExercise ? (
             <form onSubmit={handleQuickCreateExercise} className="space-y-4">
               <div>
-                <label htmlFor="quick-ex-name" className="block text-xs font-medium text-slate-700 mb-1">
+                <label htmlFor="quick-ex-name" className={`block text-xs font-medium mb-1 ${catStyle.textClass}`}>
                   Exercise Name
                 </label>
                 <input
@@ -426,77 +433,59 @@ export function LogWeightModal({
                   value={newExName}
                   onChange={(e) => setNewExName(e.target.value)}
                   placeholder="e.g. Bulgarian Split Squat"
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-orange-600"
+                  className={`w-full px-3 py-2 text-sm border rounded-lg focus:outline-none ${catStyle.fieldBgClass} ${catStyle.fieldTextClass} ${catStyle.fieldBorderClass}`}
                   autoFocus
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="quick-ex-category" className="block text-xs font-medium text-slate-700 mb-1">
+                  <label htmlFor="quick-ex-category" className={`block text-xs font-medium mb-1 ${catStyle.textClass}`}>
                     Category
                   </label>
                   <select
                     id="quick-ex-category"
                     value={newExCategory}
                     onChange={(e) => setNewExCategory(e.target.value as ExerciseCategory)}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-orange-600"
+                    className={`w-full px-3 py-2 text-sm border rounded-lg focus:outline-none ${catStyle.fieldBgClass} ${catStyle.fieldTextClass} ${catStyle.fieldBorderClass}`}
                   >
                     {CATEGORIES.map((cat) => (
-                      <option key={cat} value={cat}>{cat}</option>
+                      <option key={cat} value={cat} className="bg-white text-slate-900">{cat}</option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="quick-ex-equip" className="block text-xs font-medium text-slate-700 mb-1">
+                  <label htmlFor="quick-ex-equip" className={`block text-xs font-medium mb-1 ${catStyle.textClass}`}>
                     Equipment
                   </label>
                   <select
                     id="quick-ex-equip"
                     value={newExEquipment}
                     onChange={(e) => setNewExEquipment(e.target.value as EquipmentType)}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-orange-600"
+                    className={`w-full px-3 py-2 text-sm border rounded-lg focus:outline-none ${catStyle.fieldBgClass} ${catStyle.fieldTextClass} ${catStyle.fieldBorderClass}`}
                   >
                     {EQUIPMENTS.map((eq) => (
-                      <option key={eq} value={eq}>{eq}</option>
+                      <option key={eq} value={eq} className="bg-white text-slate-900">{eq}</option>
                     ))}
                   </select>
                 </div>
               </div>
               {errorMsg && (
-                <p role="alert" className="text-xs font-medium text-red-600">
+                <p role="alert" className="text-xs font-medium text-red-700 bg-white/95 border border-red-200 rounded-lg px-3 py-2">
                   {errorMsg}
                 </p>
               )}
               <button
                 type="submit"
-                className="w-full py-2.5 px-4 rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 transition-colors cursor-pointer"
+                className={`w-full py-2.5 px-4 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${catStyle.primaryActionClass}`}
               >
                 {initialParentExercise ? 'Guardar alternativa' : 'Create Exercise'}
               </button>
             </form>
           ) : (
             <form id="log-weight-form" onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label htmlFor="modal-week" className="block text-xs font-medium text-slate-700 mb-1">
-                  Week
-                </label>
-                <select
-                  id="modal-week"
-                  value={weekId}
-                  onChange={(e) => setWeekId(e.target.value)}
-                  className="w-full min-h-[42px] px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-orange-600"
-                >
-                  {weeks.map((wk) => (
-                    <option key={wk.id} value={wk.id}>
-                      {formatShortDate(wk.startDate)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
                 <div>
-                  <label htmlFor="modal-min-weight" className="block text-xs font-medium text-slate-700 mb-1">
+                  <label htmlFor="modal-min-weight" className={`block text-xs font-medium mb-1 ${catStyle.textClass}`}>
                     Min Weight (kg)
                   </label>
                   <div className="flex items-stretch gap-2">
@@ -512,14 +501,14 @@ export function LogWeightModal({
                         setErrorMsg('');
                       }}
                       placeholder="0"
-                      className="flex-1 min-w-0 min-h-[46px] px-3.5 py-2.5 font-mono tabular-nums text-lg font-semibold text-slate-900 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-orange-600"
+                      className={`flex-1 min-w-0 min-h-[46px] px-3.5 py-2.5 font-mono tabular-nums text-lg font-semibold border rounded-xl focus:outline-none ${catStyle.fieldBgClass} ${catStyle.fieldTextClass} ${catStyle.fieldBorderClass}`}
                     />
                     {renderIconSelector('min', selectedMinIcons, minIconDropdownRef)}
                   </div>
                 </div>
 
                 <div>
-                  <label htmlFor="modal-max-weight" className="block text-xs font-medium text-slate-700 mb-1">
+                  <label htmlFor="modal-max-weight" className={`block text-xs font-medium mb-1 ${catStyle.textClass}`}>
                     Max Weight (kg)
                   </label>
                   <div className="flex items-stretch gap-2">
@@ -536,7 +525,7 @@ export function LogWeightModal({
                       }}
                       placeholder="0"
                       autoFocus
-                      className="flex-1 min-w-0 min-h-[46px] px-3.5 py-2.5 font-mono tabular-nums text-lg font-semibold text-slate-900 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-orange-600"
+                      className={`flex-1 min-w-0 min-h-[46px] px-3.5 py-2.5 font-mono tabular-nums text-lg font-semibold border rounded-xl focus:outline-none ${catStyle.fieldBgClass} ${catStyle.fieldTextClass} ${catStyle.fieldBorderClass}`}
                     />
                     {renderIconSelector('max', selectedIcons, maxIconDropdownRef)}
                   </div>
@@ -545,16 +534,16 @@ export function LogWeightModal({
 
               {/* Committed note displayed below the weights next to speech-bubble icon */}
               {savedNote && (
-                <div className="flex items-start justify-between gap-2.5 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg">
+                <div className={`flex items-start justify-between gap-2.5 px-3 py-2 border rounded-lg ${catStyle.fieldBgClass} ${catStyle.fieldBorderClass}`}>
                   <div className="flex items-start gap-2 min-w-0">
-                    <NoteBubbleIcon className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
-                    <span className="text-sm text-slate-800 break-words">{savedNote}</span>
+                    <NoteBubbleIcon className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${catStyle.subduedTextClass}`} />
+                    <span className={`text-sm break-words ${catStyle.textClass}`}>{savedNote}</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setSavedNote('')}
                     aria-label="Remove note"
-                    className="p-1 text-slate-400 hover:text-slate-700 rounded cursor-pointer shrink-0"
+                    className={`p-1 rounded cursor-pointer shrink-0 ${catStyle.mutedTextClass} ${catStyle.buttonHoverClass}`}
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -562,7 +551,7 @@ export function LogWeightModal({
               )}
 
               <div>
-                <label htmlFor="modal-notes" className="block text-xs font-medium text-slate-700 mb-1">
+                <label htmlFor="modal-notes" className={`block text-xs font-medium mb-1 ${catStyle.textClass}`}>
                   Note
                 </label>
                 <input
@@ -573,12 +562,12 @@ export function LogWeightModal({
                   onChange={(e) => setNoteDraft(e.target.value)}
                   onKeyDown={handleNoteKeyDown}
                   placeholder="Write a note and press Enter..."
-                  className="w-full min-h-[42px] px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-orange-600"
+                  className={`w-full min-h-[42px] px-3 py-2 text-sm border rounded-lg focus:outline-none ${catStyle.fieldBgClass} ${catStyle.fieldTextClass} ${catStyle.fieldBorderClass}`}
                 />
               </div>
 
               {errorMsg && (
-                <p role="alert" className="text-xs font-medium text-red-600">
+                <p role="alert" className="text-xs font-medium text-red-700 bg-white/95 border border-red-200 rounded-lg px-3 py-2">
                   {errorMsg}
                 </p>
               )}
@@ -587,7 +576,7 @@ export function LogWeightModal({
         </div>
 
         {!creatingExercise && (
-          <div className="px-5 sm:px-6 py-4 bg-slate-50 border-t border-slate-200 rounded-b-2xl flex items-center justify-between gap-3">
+          <div className={`px-5 sm:px-6 py-4 border-t rounded-b-2xl flex items-center justify-between gap-3 ${catStyle.dividerClass}`}>
             {existingEntry ? (
               <button
                 type="button"
@@ -595,7 +584,7 @@ export function LogWeightModal({
                   onDeleteEntry(exerciseId, weekId);
                   onClose();
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-lg text-xs font-medium text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-lg bg-white/95 border border-red-200 text-xs font-medium text-red-600 hover:bg-white transition-colors cursor-pointer"
               >
                 <Trash2 className="w-4 h-4" aria-hidden="true" />
                 <span>Clear Log</span>
@@ -608,14 +597,14 @@ export function LogWeightModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 min-h-[40px] rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                className="px-4 py-2 min-h-[40px] rounded-lg border border-black/10 bg-white/90 text-sm font-medium text-slate-800 hover:bg-white transition-colors cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 form="log-weight-form"
-                className="px-5 py-2 min-h-[40px] rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 transition-colors cursor-pointer"
+                className={`px-5 py-2 min-h-[40px] rounded-lg text-sm font-semibold transition-colors cursor-pointer ${catStyle.primaryActionClass}`}
               >
                 {existingEntry ? 'Update Weights' : 'Save Weights'}
               </button>

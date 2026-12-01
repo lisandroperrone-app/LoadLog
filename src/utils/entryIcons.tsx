@@ -76,6 +76,7 @@ export interface EntryIconOption {
   label: string;
   Icon: React.ComponentType<{ className?: string }>;
   colorClass: string;
+  darkColorClass: string;
 }
 
 export const ENTRY_ICON_OPTIONS: EntryIconOption[] = [
@@ -84,24 +85,28 @@ export const ENTRY_ICON_OPTIONS: EntryIconOption[] = [
     label: 'Fallo máximo',
     Icon: BoltIcon,
     colorClass: 'text-violet-600',
+    darkColorClass: 'text-violet-300',
   },
   {
     id: 'step_regression',
     label: 'Fallo escalonado',
     Icon: StairsIcon,
     colorClass: 'text-yellow-500',
+    darkColorClass: 'text-yellow-300',
   },
   {
     id: 'next_up',
     label: 'Subir peso próxima',
     Icon: ArrowUp,
     colorClass: 'text-emerald-600',
+    darkColorClass: 'text-emerald-300',
   },
   {
     id: 'next_down',
     label: 'Bajar peso próxima',
     Icon: ArrowDown,
     colorClass: 'text-red-600',
+    darkColorClass: 'text-red-300',
   },
 ];
 

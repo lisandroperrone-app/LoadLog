@@ -11,7 +11,7 @@ interface TopBarProps {
 }
 
 const NAV_ITEMS: Array<{ id: NavSection; label: string }> = [
-  { id: 'grid', label: 'Weekly Grid' },
+  { id: 'grid', label: 'Exercises' },
   { id: 'progress', label: 'Progress' },
   { id: 'backup', label: 'Backup' },
 ];

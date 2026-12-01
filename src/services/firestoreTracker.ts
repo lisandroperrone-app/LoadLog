@@ -429,6 +429,29 @@ export async function createExerciseDoc(
   }
 }
 
+export async function updateExerciseDoc(
+  uid: string,
+  exerciseId: string,
+  updates: {
+    name: string;
+    category: ExerciseCategory;
+    equipment: EquipmentType;
+  }
+): Promise<void> {
+  const safeId = toSafeId(exerciseId, 'ex');
+  const path = `users/${uid}/exercises/${safeId}`;
+  try {
+    await updateDoc(doc(db, 'users', uid, 'exercises', safeId), {
+      name: updates.name.trim().slice(0, 120) || 'Exercise',
+      category: updates.category,
+      equipment: updates.equipment,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function updateExerciseNotesDoc(
   uid: string,
   exerciseId: string,
@@ -492,6 +515,32 @@ export async function deleteAlternativeDocs(
     }
     batch.delete(doc(db, 'users', uid, 'exercises', alternativeId));
     await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function deleteExerciseDocs(
+  uid: string,
+  exerciseIdsToDelete: string[],
+  entryIdsToDelete: string[]
+): Promise<void> {
+  const primaryId = exerciseIdsToDelete[0] ?? 'exercise';
+  const path = `users/${uid}/exercises/${primaryId}`;
+  try {
+    const deleteOps: Array<{ col: 'entries' | 'exercises'; id: string }> = [
+      ...entryIdsToDelete.map((id) => ({ col: 'entries' as const, id })),
+      ...exerciseIdsToDelete.map((id) => ({ col: 'exercises' as const, id })),
+    ];
+
+    for (let i = 0; i < deleteOps.length; i += 400) {
+      const chunk = deleteOps.slice(i, i + 400);
+      const batch = writeBatch(db);
+      for (const item of chunk) {
+        batch.delete(doc(db, 'users', uid, item.col, item.id));
+      }
+      await batch.commit();
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
