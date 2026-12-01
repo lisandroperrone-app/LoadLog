@@ -238,7 +238,11 @@ export function ExerciseWeightsView({
   };
 
   return (
-    <section id="grid" aria-labelledby="exercise-weights-heading" className="space-y-4">
+    <section
+      id="grid"
+      aria-labelledby="exercise-weights-heading"
+      className="space-y-4 animate-slide-from-right"
+    >
       <div>
         <button
           type="button"

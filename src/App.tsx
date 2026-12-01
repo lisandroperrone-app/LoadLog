@@ -884,7 +884,7 @@ export default function App() {
           </h1>
           <p className="text-sm text-slate-600">
             Esta aplicación es de uso personal. La cuenta{' '}
-            <span className="font-medium text-slate-900">{user.email}</span> no está autorizada.
+            <span className="font-medium text-slate-900">{user.email}</span> no está autorizada. Cierra sesión y vuelve a entrar con tu cuenta autorizada.
           </p>
           <button
             type="button"
@@ -892,7 +892,7 @@ export default function App() {
             className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 min-h-[42px] rounded-xl border border-slate-300 bg-white text-sm font-medium text-slate-800 hover:bg-slate-50 transition-colors cursor-pointer"
           >
             <LogOut className="w-4 h-4 text-slate-500" aria-hidden="true" />
-            <span>Cerrar sesión</span>
+            <span>Cerrar sesión y cambiar de cuenta</span>
           </button>
         </div>
         <OfflineIndicator />
@@ -906,7 +906,7 @@ export default function App() {
       : null;
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 pb-16 md:pb-0">
+    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 pb-16 md:pb-0 overflow-x-clip">
       <TopBar
         activeSection={activeSection}
         onNavigate={handleNavigate}

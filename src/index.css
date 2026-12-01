@@ -21,6 +21,36 @@
   font-variant-numeric: tabular-nums;
 }
 
+@keyframes weight-rise-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 72px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-weight-rise {
+  animation: weight-rise-up 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes slide-in-right {
+  from {
+    opacity: 0;
+    transform: translate3d(56px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-slide-from-right {
+  animation: slide-in-right 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 @media (max-width: 767px) {
   .wheel-drum {
     scrollbar-width: none;

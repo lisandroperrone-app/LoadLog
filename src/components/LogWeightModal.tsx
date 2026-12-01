@@ -158,6 +158,15 @@ export function LogWeightModal({
   }, [isOpen, activeIconMenu, onClose]);
 
   useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
     if (!activeIconMenu) return;
     const handleOutside = (e: MouseEvent) => {
       const target = e.target as Node;
@@ -376,20 +385,18 @@ export function LogWeightModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/50 backdrop-blur-[2px] p-0 sm:p-4"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      className={`fixed inset-0 z-50 overflow-y-auto flex flex-col items-center justify-start sm:justify-center p-0 sm:p-6 transition-colors ${catStyle.bgClass}`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="log-modal-title"
     >
       <div
-        className={`w-full sm:max-w-xl rounded-t-3xl sm:rounded-2xl shadow-xl overflow-visible max-h-[92vh] flex flex-col transition-colors ${catStyle.bgClass} ${catStyle.borderClass}`}
+        key={creatingExercise ? 'create' : 'log'}
+        className="w-full sm:max-w-xl flex flex-col animate-weight-rise"
       >
-        <div className={`sm:hidden w-10 h-1.5 rounded-full mx-auto mt-3 ${catStyle.handleClass}`} />
-
-        <div className={`px-5 sm:px-6 pt-4 sm:pt-5 pb-4 border-b flex items-center justify-between gap-4 ${catStyle.dividerClass}`}>
+        <div
+          className={`px-4 sm:px-6 pt-[max(0.75rem,env(safe-area-inset-top))] sm:pt-5 pb-3 sm:pb-4 border-b flex items-center justify-between gap-4 ${catStyle.dividerClass}`}
+        >
           <div className="min-w-0">
             <h2 id="log-modal-title" className={`font-display text-lg font-semibold truncate ${catStyle.textClass}`}>
               {creatingExercise
@@ -420,7 +427,7 @@ export function LogWeightModal({
           </button>
         </div>
 
-        <div className="px-5 sm:px-6 py-5 space-y-4">
+        <div className="px-4 sm:px-6 pt-3.5 pb-4 sm:py-5 space-y-3.5 sm:space-y-4">
           {creatingExercise ? (
             <form onSubmit={handleQuickCreateExercise} className="space-y-4">
               <div>
@@ -576,7 +583,7 @@ export function LogWeightModal({
         </div>
 
         {!creatingExercise && (
-          <div className={`px-5 sm:px-6 py-4 border-t rounded-b-2xl flex items-center justify-between gap-3 ${catStyle.dividerClass}`}>
+          <div className={`px-4 sm:px-6 pt-3 pb-6 sm:py-4 border-t flex items-center justify-between gap-3 ${catStyle.dividerClass}`}>
             {existingEntry ? (
               <button
                 type="button"
