@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { User, onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
+import {
+  User,
+  getRedirectResult,
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+} from 'firebase/auth';
 import { BarChart3, Database, Dumbbell, Lock, LogOut } from 'lucide-react';
 import { BackupPanel } from './components/BackupPanel';
 import { ExerciseWeightsView } from './components/ExerciseWeightsView';
@@ -45,10 +52,49 @@ function getDefaultActiveWeekId(next: TrackerState): string {
   return latestLogged?.id ?? next.weeks[0]?.id ?? '';
 }
 
+function isStandaloneMode(): boolean {
+  if (typeof window === 'undefined') return false;
+  const nav = window.navigator as Navigator & { standalone?: boolean };
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    nav.standalone === true
+  );
+}
+
+function formatGoogleAuthError(err: unknown): string {
+  const firebaseErr = err as { code?: string } | null;
+  const code = firebaseErr?.code ?? '';
+
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return 'Inicio de sesión cancelado.';
+  }
+  if (code === 'auth/popup-blocked') {
+    return 'El navegador bloqueó la ventana de Google. Permite las ventanas emergentes e intenta de nuevo.';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    const host = typeof window !== 'undefined' ? window.location.hostname : 'este dominio';
+    return `El dominio "${host}" no está autorizado en Firebase Authentication. Agrégalo en Firebase Console → Authentication → Settings → Authorized domains.`;
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'Error de conexión al conectar con Google. Revisa tu internet e intenta nuevamente.';
+  }
+  if (code === 'auth/web-storage-unsupported') {
+    return 'El navegador bloqueó el almacenamiento local necesario para iniciar sesión (revisa el modo privado o bloqueo de cookies).';
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return 'El inicio de sesión con Google no está habilitado en Firebase Authentication.';
+  }
+  if (code === 'auth/operation-not-supported-in-this-environment') {
+    return 'Este entorno no admite ventanas emergentes de Google. Prueba abrir LoadLog directamente en Safari o Chrome.';
+  }
+  return `No se pudo iniciar sesión con Google${code ? ` (${code})` : ''}. Intenta nuevamente.`;
+}
+
 export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authErrorCode, setAuthErrorCode] = useState<string | null>(null);
   const [isSigningIn, setIsSigningIn] = useState(false);
 
   const [state, setState] = useState<TrackerState>(() => loadTrackerState());
@@ -86,16 +132,32 @@ export default function App() {
   );
 
   useEffect(() => {
+    let active = true;
+
+    getRedirectResult(auth).catch((err) => {
+      if (!active) return;
+      console.error('Google redirect result error:', err);
+      const code = (err as { code?: string } | null)?.code ?? null;
+      setAuthErrorCode(code);
+      setAuthError(formatGoogleAuthError(err));
+    });
+
     const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);
       setAuthReady(true);
-      setAuthError(null);
-      if (!nextUser) {
+      if (nextUser) {
+        setAuthError(null);
+        setAuthErrorCode(null);
+      } else {
         setCloudReady(false);
         initialHydratedRef.current = false;
       }
     });
-    return unsubscribe;
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
 
   useEffect(() => {
@@ -195,19 +257,52 @@ export default function App() {
 
   const handleGoogleSignIn = async () => {
     setAuthError(null);
+    setAuthErrorCode(null);
     setIsSigningIn(true);
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      const code = (err as { code?: string })?.code ?? '';
-      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        setAuthError('Inicio de sesión cancelado.');
-      } else if (code === 'auth/popup-blocked') {
-        setAuthError('El navegador bloqueó la ventana de Google. Permite las ventanas emergentes e intenta de nuevo.');
-      } else {
-        setAuthError('No se pudo iniciar sesión con Google. Intenta nuevamente.');
+      console.error('Google sign-in error:', err);
+      const code = (err as { code?: string } | null)?.code ?? '';
+      const isTopLevelWindow =
+        typeof window !== 'undefined' && window.self === window.top;
+      const shouldTryRedirectFallback =
+        isTopLevelWindow &&
+        (code === 'auth/operation-not-supported-in-this-environment' ||
+          (isStandaloneMode() &&
+            (code === 'auth/popup-blocked' || code === 'auth/internal-error')));
+
+      if (shouldTryRedirectFallback) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectErr) {
+          console.error('Google redirect fallback error:', redirectErr);
+          const redirectCode = (redirectErr as { code?: string } | null)?.code ?? null;
+          setAuthErrorCode(redirectCode);
+          setAuthError(formatGoogleAuthError(redirectErr));
+          return;
+        }
       }
+
+      setAuthErrorCode(code || null);
+      setAuthError(formatGoogleAuthError(err));
     } finally {
+      setIsSigningIn(false);
+    }
+  };
+
+  const handleGoogleRedirectSignIn = async () => {
+    setAuthError(null);
+    setAuthErrorCode(null);
+    setIsSigningIn(true);
+    try {
+      await signInWithRedirect(auth, googleProvider);
+    } catch (err) {
+      console.error('Google redirect sign-in error:', err);
+      const code = (err as { code?: string } | null)?.code ?? null;
+      setAuthErrorCode(code);
+      setAuthError(formatGoogleAuthError(err));
       setIsSigningIn(false);
     }
   };
@@ -756,6 +851,19 @@ export default function App() {
               <span>Continuar con Google</span>
             )}
           </button>
+
+          {authErrorCode === 'auth/popup-blocked' &&
+            typeof window !== 'undefined' &&
+            window.self === window.top && (
+              <button
+                type="button"
+                disabled={isSigningIn}
+                onClick={handleGoogleRedirectSignIn}
+                className="w-full py-2 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-60 transition-colors cursor-pointer"
+              >
+                Continuar sin ventana emergente
+              </button>
+            )}
 
           <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
             <span className="text-[11px] text-slate-400">Acceso exclusivo</span>
