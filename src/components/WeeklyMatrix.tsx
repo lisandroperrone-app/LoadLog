@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   Check,
@@ -19,6 +19,7 @@ import {
 } from '../types/tracker';
 import { CategoryTagStyle, getCategoryTagStyle } from '../utils/categoryColors';
 import { AlternativeIcon, ENTRY_ICON_MAP, NoteBubbleIcon } from '../utils/entryIcons';
+import { triggerWheelTick, unlockWheelFeedback } from '../utils/haptics';
 import { formatShortDate, formatWeightRangeValues } from '../utils/weight';
 
 interface WeeklyMatrixProps {
@@ -85,6 +86,13 @@ export function WeeklyMatrix({
   const [confirmDeleteSheet, setConfirmDeleteSheet] = useState(false);
   const [renamingSheetId, setRenamingSheetId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
+  const [isWheelScrollable, setIsWheelScrollable] = useState(false);
+
+  const wheelContainerRef = useRef<HTMLDivElement | null>(null);
+  const wheelItemRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const activeCenterIdRef = useRef<string | null>(null);
+  const userInteractingRef = useRef(false);
+  const wheelRafRef = useRef<number | null>(null);
 
   const menuSheet = sheetMenu
     ? sheets.find((s) => s.id === sheetMenu.sheetId) ?? null
@@ -204,6 +212,113 @@ export function WeeklyMatrix({
     const alts = alternativesByParent.get(ex.id) ?? [];
     return alts.some(matchesExerciseFilter);
   });
+
+  const filteredExerciseIdsKey = filteredExercises.map((ex) => ex.id).join('|');
+
+  const updateWheelLayout = useCallback(() => {
+    const container = wheelContainerRef.current;
+    if (!container) return;
+
+    const isMobile = window.innerWidth < 768;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (!isMobile) {
+      wheelItemRefs.current.forEach((el) => {
+        el.style.transform = '';
+        el.style.opacity = '';
+        el.style.transformOrigin = '';
+      });
+      setIsWheelScrollable((prev) => (prev ? false : prev));
+      activeCenterIdRef.current = null;
+      return;
+    }
+
+    const scrollable = container.scrollHeight > container.clientHeight + 6;
+    setIsWheelScrollable((prev) => (prev === scrollable ? prev : scrollable));
+
+    if (!scrollable || reducedMotion) {
+      wheelItemRefs.current.forEach((el) => {
+        el.style.transform = '';
+        el.style.opacity = '';
+        el.style.transformOrigin = '';
+      });
+      return;
+    }
+
+    const containerRect = container.getBoundingClientRect();
+    const centerY = containerRect.top + containerRect.height / 2;
+    const halfH = Math.max(containerRect.height / 2, 1);
+
+    let closestId: string | null = null;
+    let closestDist = Infinity;
+
+    const wheelIds = ['__new__', ...filteredExercises.map((ex) => ex.id)];
+
+    for (const itemId of wheelIds) {
+      const el = wheelItemRefs.current.get(itemId);
+      if (!el) continue;
+
+      const rect = el.getBoundingClientRect();
+      const elCenter = rect.top + rect.height / 2;
+      const norm = Math.max(-1.25, Math.min(1.25, (elCenter - centerY) / halfH));
+      const absNorm = Math.abs(norm);
+
+      if (absNorm < closestDist) {
+        closestDist = absNorm;
+        closestId = itemId;
+      }
+
+      const rotateX = (-norm * 24).toFixed(2);
+      const scale = (1 - Math.pow(absNorm, 1.6) * 0.14).toFixed(4);
+      const translateY = (-norm * Math.pow(absNorm, 1.5) * 8).toFixed(2);
+      const opacity = Math.max(0.2, 1 - Math.pow(absNorm, 2.2) * 0.8).toFixed(3);
+
+      el.style.transform = `perspective(900px) translateY(${translateY}px) rotateX(${rotateX}deg) scale(${scale})`;
+      el.style.opacity = opacity;
+      el.style.transformOrigin = 'center center';
+    }
+
+    if (closestId !== null) {
+      if (
+        userInteractingRef.current &&
+        activeCenterIdRef.current !== null &&
+        activeCenterIdRef.current !== closestId
+      ) {
+        triggerWheelTick();
+      }
+      activeCenterIdRef.current = closestId;
+    }
+  }, [filteredExercises]);
+
+  const scheduleWheelUpdate = useCallback(() => {
+    if (wheelRafRef.current !== null) {
+      cancelAnimationFrame(wheelRafRef.current);
+    }
+    wheelRafRef.current = requestAnimationFrame(() => {
+      wheelRafRef.current = null;
+      updateWheelLayout();
+    });
+  }, [updateWheelLayout]);
+
+  useEffect(() => {
+    if (wheelContainerRef.current) {
+      wheelContainerRef.current.scrollTop = 0;
+    }
+    activeCenterIdRef.current = null;
+    userInteractingRef.current = false;
+  }, [categoryFilter, activeSheetId]);
+
+  useEffect(() => {
+    scheduleWheelUpdate();
+    window.addEventListener('resize', scheduleWheelUpdate);
+    return () => {
+      window.removeEventListener('resize', scheduleWheelUpdate);
+      if (wheelRafRef.current !== null) {
+        cancelAnimationFrame(wheelRafRef.current);
+        wheelRafRef.current = null;
+      }
+    };
+  }, [scheduleWheelUpdate, filteredExerciseIdsKey, expandedExerciseIds.length]);
 
   const renderWeightSummary = (exerciseId: string, catStyle: CategoryTagStyle) => {
     const latest = getLatestLoggedForExercise(exerciseId);
@@ -561,34 +676,81 @@ export function WeeklyMatrix({
           </div>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-1.5 md:space-y-3">
           <div className="flex items-center justify-between gap-3 px-1">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-600">
               <span>Exercises</span>
               <span className="font-normal text-slate-400">· {filteredExercises.length}</span>
             </div>
-            <button
-              type="button"
-              onClick={onOpenAddExercise}
-              className="px-3.5 py-1.5 min-h-[36px] rounded-lg bg-slate-900 text-xs font-semibold text-white hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              + New
-            </button>
           </div>
 
-          <div className="space-y-2.5 sm:space-y-3">
+          <div
+            ref={wheelContainerRef}
+            onScroll={scheduleWheelUpdate}
+            onTouchStart={() => {
+              userInteractingRef.current = true;
+              unlockWheelFeedback();
+            }}
+            onPointerDown={() => {
+              userInteractingRef.current = true;
+              unlockWheelFeedback();
+            }}
+            onWheel={() => {
+              userInteractingRef.current = true;
+              unlockWheelFeedback();
+            }}
+            className={`wheel-drum ${
+              isWheelScrollable ? 'wheel-drum-active pt-6 pb-9 md:pt-0 md:pb-0' : 'py-1 md:py-0'
+            } max-h-[58dvh] md:max-h-none overflow-y-auto md:overflow-visible overscroll-y-contain md:overscroll-y-auto px-1 -mx-1 space-y-2.5 sm:space-y-3 snap-y snap-proximity md:snap-none`}
+          >
+            <div
+              key="__new__"
+              ref={(node) => {
+                if (node) {
+                  wheelItemRefs.current.set('__new__', node);
+                } else {
+                  wheelItemRefs.current.delete('__new__');
+                }
+              }}
+              className="snap-center md:snap-align-none will-change-transform"
+            >
+              <button
+                type="button"
+                onClick={onOpenAddExercise}
+                className="w-full rounded-2xl shadow-xs transition-all overflow-hidden group bg-slate-200/85 hover:bg-slate-200 border border-slate-300/80 px-4 sm:px-5 py-3.5 min-h-[60px] flex items-center justify-between gap-3 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-orange-500"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <Plus className="w-4 h-4 text-slate-600 shrink-0" aria-hidden="true" />
+                  <span className="text-sm sm:text-[15px] font-semibold text-slate-800 truncate">
+                    New
+                  </span>
+                </span>
+                <ChevronRight
+                  className="w-4 h-4 shrink-0 text-slate-500 transition-transform group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                />
+              </button>
+            </div>
+
             {filteredExercises.map((ex) => {
-              const isSelectedRow = ex.id === selectedExerciseId;
               const isExpanded = expandedSet.has(ex.id);
               const alternatives = alternativesByParent.get(ex.id) ?? [];
               const catStyle = getCategoryTagStyle(ex.category);
 
               return (
-                <div key={ex.id} className="space-y-2">
+                <div
+                  key={ex.id}
+                  ref={(node) => {
+                    if (node) {
+                      wheelItemRefs.current.set(ex.id, node);
+                    } else {
+                      wheelItemRefs.current.delete(ex.id);
+                    }
+                  }}
+                  className="space-y-2 snap-center md:snap-align-none will-change-transform"
+                >
                   <div
-                    className={`relative rounded-2xl shadow-xs transition-all overflow-hidden group ${catStyle.bgClass} ${catStyle.hoverBgClass} ${catStyle.borderClass} ${
-                      isSelectedRow ? 'ring-2 ring-slate-900 ring-offset-2 ring-offset-slate-50' : ''
-                    }`}
+                    className={`relative rounded-2xl shadow-xs transition-all overflow-hidden group ${catStyle.bgClass} ${catStyle.hoverBgClass} ${catStyle.borderClass}`}
                   >
                     <button
                       type="button"
@@ -655,18 +817,13 @@ export function WeeklyMatrix({
                   {isExpanded && (
                     <div className="pl-5 sm:pl-8 space-y-2">
                       {alternatives.map((alt) => {
-                        const isAltSelected = alt.id === selectedExerciseId;
                         const isMenuOpen = openAltMenuId === alt.id;
                         const altStyle = getCategoryTagStyle(alt.category);
 
                         return (
                           <div
                             key={alt.id}
-                            className={`relative rounded-2xl shadow-xs transition-all flex items-center ${altStyle.bgClass} ${altStyle.borderClass} ${
-                              isAltSelected
-                                ? 'ring-2 ring-slate-900 ring-offset-2 ring-offset-slate-50'
-                                : ''
-                            }`}
+                            className={`relative rounded-2xl shadow-xs transition-all flex items-center ${altStyle.bgClass} ${altStyle.borderClass}`}
                           >
                             <button
                               type="button"

@@ -1,4 +1,4 @@
-import { LogOut } from 'lucide-react';
+import { Dumbbell, LogOut } from 'lucide-react';
 import { PWAInstallButton } from './PWAInstallButton';
 
 export type NavSection = 'grid' | 'progress' | 'backup';
@@ -26,9 +26,10 @@ export function TopBar({ activeSection, onNavigate, userEmail, onSignOut }: TopB
             e.preventDefault();
             onNavigate('grid');
           }}
-          className="font-display text-xl font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-orange-600 rounded"
+          className="inline-flex items-center gap-2 font-display text-xl font-bold tracking-tight text-[#B4436C] hover:text-[#9c355a] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#B4436C] rounded"
         >
-          LoadLog
+          <Dumbbell className="w-5 h-5 shrink-0" aria-hidden="true" />
+          <span>LoadLog</span>
         </a>
 
         <nav className="hidden md:flex items-center gap-7" aria-label="Primary navigation">

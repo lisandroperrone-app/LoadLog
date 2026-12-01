@@ -1,15 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
-  <rect width="512" height="512" rx="112" fill="#0F172A" />
-  <rect x="112" y="296" width="56" height="104" rx="16" fill="#334155" />
-  <rect x="196" y="228" width="56" height="172" rx="16" fill="#64748B" />
-  <rect x="280" y="164" width="56" height="236" rx="16" fill="#F8FAFC" />
-  <rect x="364" y="112" width="56" height="288" rx="16" fill="#EA580C" />
-  <path
-    d="M128 240 L224 176 L308 132 L392 84"
-    stroke="#EA580C"
-    stroke-width="24"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-  />
-  <circle cx="392" cy="84" r="20" fill="#FDBA74" />
+  <rect width="512" height="512" rx="112" fill="#B4436C" />
+  <g transform="rotate(-45 256 256)">
+    <rect x="74" y="244" width="364" height="24" rx="12" fill="#FFFFFF" />
+    <rect x="92" y="204" width="32" height="104" rx="12" fill="#FFFFFF" />
+    <rect x="136" y="172" width="38" height="168" rx="14" fill="#FFFFFF" />
+    <rect x="174" y="240" width="164" height="32" rx="4" fill="#FFFFFF" />
+    <rect x="338" y="172" width="38" height="168" rx="14" fill="#FFFFFF" />
+    <rect x="388" y="204" width="32" height="104" rx="12" fill="#FFFFFF" />
+  </g>
 </svg>

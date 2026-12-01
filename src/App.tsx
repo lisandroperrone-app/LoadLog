@@ -225,10 +225,7 @@ export default function App() {
     if (section === 'grid') {
       setDetailExerciseId(null);
     }
-    const el = document.getElementById(section);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const handleAppendWeeks = (count = 2) => {
@@ -722,7 +719,7 @@ export default function App() {
         <div className="w-full max-w-sm bg-white border border-slate-200 rounded-2xl p-6 sm:p-7 shadow-sm space-y-6">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
+              <h1 className="font-display text-2xl font-bold tracking-tight text-[#B4436C]">
                 LoadLog
               </h1>
               <p className="text-xs text-slate-500 mt-1">
@@ -833,98 +830,103 @@ export default function App() {
           </div>
         ) : (
           <>
-            {detailExercise ? (
-              <ExerciseWeightsView
-                exercise={detailExercise}
-                allExercises={sheetExercises}
-                weeks={state.weeks}
-                entries={state.entries}
-                activeWeekId={activeWeekId}
-                onBack={() => setDetailExerciseId(null)}
-                onSelectExercise={(id) => {
-                  setSelectedExerciseId(id);
-                  setDetailExerciseId(id);
-                }}
-                onClickWeek={(exerciseId, weekId) =>
-                  setLogModal({ isOpen: true, exerciseId, weekId })
-                }
-                onAppendWeeks={() => handleAppendWeeks(1)}
-                onUpdateExercise={handleUpdateExercise}
-                onDeleteExercise={handleDeleteExercise}
-                onAddNote={handleAddExerciseNote}
-                onDeleteNote={handleDeleteExerciseNote}
-                onOpenAddAlternative={(parentEx) =>
-                  setLogModal({
-                    isOpen: true,
-                    weekId: activeWeekId || state.weeks[0]?.id,
-                    createExercise: true,
-                    parentExerciseId: parentEx.id,
-                  })
-                }
-                onPromoteAlternative={handlePromoteAlternative}
-                onDeleteAlternative={handleDeleteAlternative}
-              />
-            ) : (
-              <WeeklyMatrix
-                sheets={state.sheets}
-                activeSheetId={activeSheetId}
-                onSelectSheet={(sheetId) => {
-                  setActiveSheetId(sheetId);
-                  setDetailExerciseId(null);
-                }}
-                onCreateSheet={handleCreateSheet}
-                onRenameSheet={handleRenameSheet}
-                onDuplicateSheet={handleDuplicateSheet}
-                onDeleteSheet={handleDeleteSheet}
+            {activeSection === 'grid' &&
+              (detailExercise ? (
+                <ExerciseWeightsView
+                  exercise={detailExercise}
+                  allExercises={sheetExercises}
+                  weeks={state.weeks}
+                  entries={state.entries}
+                  activeWeekId={activeWeekId}
+                  onBack={() => setDetailExerciseId(null)}
+                  onSelectExercise={(id) => {
+                    setSelectedExerciseId(id);
+                    setDetailExerciseId(id);
+                  }}
+                  onClickWeek={(exerciseId, weekId) =>
+                    setLogModal({ isOpen: true, exerciseId, weekId })
+                  }
+                  onAppendWeeks={() => handleAppendWeeks(1)}
+                  onUpdateExercise={handleUpdateExercise}
+                  onDeleteExercise={handleDeleteExercise}
+                  onAddNote={handleAddExerciseNote}
+                  onDeleteNote={handleDeleteExerciseNote}
+                  onOpenAddAlternative={(parentEx) =>
+                    setLogModal({
+                      isOpen: true,
+                      weekId: activeWeekId || state.weeks[0]?.id,
+                      createExercise: true,
+                      parentExerciseId: parentEx.id,
+                    })
+                  }
+                  onPromoteAlternative={handlePromoteAlternative}
+                  onDeleteAlternative={handleDeleteAlternative}
+                />
+              ) : (
+                <WeeklyMatrix
+                  sheets={state.sheets}
+                  activeSheetId={activeSheetId}
+                  onSelectSheet={(sheetId) => {
+                    setActiveSheetId(sheetId);
+                    setDetailExerciseId(null);
+                  }}
+                  onCreateSheet={handleCreateSheet}
+                  onRenameSheet={handleRenameSheet}
+                  onDuplicateSheet={handleDuplicateSheet}
+                  onDeleteSheet={handleDeleteSheet}
+                  exercises={sheetExercises}
+                  weeks={state.weeks}
+                  entries={state.entries}
+                  categoryFilter={categoryFilter}
+                  onChangeCategoryFilter={setCategoryFilter}
+                  selectedExerciseId={selectedExerciseId}
+                  onSelectExercise={(id) => {
+                    setSelectedExerciseId(id);
+                    setDetailExerciseId(id);
+                  }}
+                  onOpenAddExercise={() =>
+                    setLogModal({
+                      isOpen: true,
+                      weekId: activeWeekId || state.weeks[0]?.id,
+                      createExercise: true,
+                    })
+                  }
+                  expandedExerciseIds={expandedExerciseIds}
+                  onToggleExpandExercise={handleToggleExpandExercise}
+                  onOpenAddAlternative={(parentEx) =>
+                    setLogModal({
+                      isOpen: true,
+                      weekId: activeWeekId || state.weeks[0]?.id,
+                      createExercise: true,
+                      parentExerciseId: parentEx.id,
+                    })
+                  }
+                  onDeleteAlternative={handleDeleteAlternative}
+                  onPromoteAlternative={handlePromoteAlternative}
+                />
+              ))}
+
+            {activeSection === 'progress' && (
+              <ProgressionChart
                 exercises={sheetExercises}
                 weeks={state.weeks}
                 entries={state.entries}
-                categoryFilter={categoryFilter}
-                onChangeCategoryFilter={setCategoryFilter}
                 selectedExerciseId={selectedExerciseId}
-                onSelectExercise={(id) => {
-                  setSelectedExerciseId(id);
-                  setDetailExerciseId(id);
-                }}
-                onOpenAddExercise={() =>
-                  setLogModal({
-                    isOpen: true,
-                    weekId: activeWeekId || state.weeks[0]?.id,
-                    createExercise: true,
-                  })
+                onSelectExercise={setSelectedExerciseId}
+                onEditCell={(exerciseId, weekId) =>
+                  setLogModal({ isOpen: true, exerciseId, weekId })
                 }
-                expandedExerciseIds={expandedExerciseIds}
-                onToggleExpandExercise={handleToggleExpandExercise}
-                onOpenAddAlternative={(parentEx) =>
-                  setLogModal({
-                    isOpen: true,
-                    weekId: activeWeekId || state.weeks[0]?.id,
-                    createExercise: true,
-                    parentExerciseId: parentEx.id,
-                  })
-                }
-                onDeleteAlternative={handleDeleteAlternative}
-                onPromoteAlternative={handlePromoteAlternative}
               />
             )}
 
-            <ProgressionChart
-              exercises={sheetExercises}
-              weeks={state.weeks}
-              entries={state.entries}
-              selectedExerciseId={selectedExerciseId}
-              onSelectExercise={setSelectedExerciseId}
-              onEditCell={(exerciseId, weekId) =>
-                setLogModal({ isOpen: true, exerciseId, weekId })
-              }
-            />
-
-            <BackupPanel
-              state={state}
-              onImportState={handleReplaceState}
-              onResetStarter={() => handleReplaceState(createStarterState())}
-              onClearAll={() => handleReplaceState(createEmptyState())}
-            />
+            {activeSection === 'backup' && (
+              <BackupPanel
+                state={state}
+                onImportState={handleReplaceState}
+                onResetStarter={() => handleReplaceState(createStarterState())}
+                onClearAll={() => handleReplaceState(createEmptyState())}
+              />
+            )}
           </>
         )}
       </main>

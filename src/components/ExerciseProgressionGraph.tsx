@@ -200,19 +200,26 @@ export function ExerciseProgressionGraph({
           <div className="flex flex-wrap items-center gap-6 text-sm">
             <div>
               <span className={`text-xs block ${isDark ? 'text-white/75' : 'text-slate-500'}`}>
-                Peak Max
+                {activePoint
+                  ? `Current Weight · ${formatShortDate(activePoint.week.startDate)}`
+                  : 'Current Weight'}
               </span>
               <span
                 className={`font-mono tabular-nums font-semibold ${
-                  isDark ? 'text-white' : 'text-slate-900'
+                  isDark ? 'text-amber-300' : 'text-orange-600'
                 }`}
               >
-                {allTimeBestMaxKg > 0 ? formatWeightKg(allTimeBestMaxKg) : '—'}
+                {activePoint
+                  ? formatWeightRangeKg(
+                      activePoint.entry.minWeightKg,
+                      activePoint.entry.maxWeightKg
+                    )
+                  : 'No logs'}
               </span>
             </div>
             <div>
               <span className={`text-xs block ${isDark ? 'text-white/75' : 'text-slate-500'}`}>
-                Max Change
+                Total Increase
               </span>
               <span
                 className={`font-mono tabular-nums font-semibold ${
@@ -232,44 +239,8 @@ export function ExerciseProgressionGraph({
                 {points.length >= 2 ? `${formatDeltaKg(totalMaxGainKg)} kg` : '—'}
               </span>
             </div>
-            <div>
-              <span className={`text-xs block ${isDark ? 'text-white/75' : 'text-slate-500'}`}>
-                {activePoint ? formatShortDate(activePoint.week.startDate) : 'Selected Week'}
-              </span>
-              <span
-                className={`font-mono tabular-nums font-semibold ${
-                  isDark ? 'text-amber-300' : 'text-orange-600'
-                }`}
-              >
-                {activePoint
-                  ? formatWeightRangeKg(
-                      activePoint.entry.minWeightKg,
-                      activePoint.entry.maxWeightKg
-                    )
-                  : 'No logs'}
-              </span>
-            </div>
           </div>
         )}
-
-        <div className={`flex items-center gap-4 text-xs ${isDark ? 'text-white/80' : 'text-slate-500'}`}>
-          <span className="inline-flex items-center gap-1.5">
-            <span
-              className={`w-3 h-0.5 inline-block ${isDark ? 'bg-amber-300' : 'bg-orange-600'}`}
-              aria-hidden="true"
-            />
-            <span>Max (kg)</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span
-              className={`w-3 h-0.5 border-t-2 border-dashed inline-block ${
-                isDark ? 'border-white/80' : 'border-slate-500'
-              }`}
-              aria-hidden="true"
-            />
-            <span>Min (kg)</span>
-          </span>
-        </div>
       </div>
 
       {points.length === 0 ? (

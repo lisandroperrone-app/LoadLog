@@ -21,6 +21,35 @@
   font-variant-numeric: tabular-nums;
 }
 
+@media (max-width: 767px) {
+  .wheel-drum {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .wheel-drum::-webkit-scrollbar {
+    display: none;
+  }
+
+  .wheel-drum-active {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0%,
+      black 8%,
+      black 88%,
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0%,
+      black 8%,
+      black 88%,
+      transparent 100%
+    );
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
