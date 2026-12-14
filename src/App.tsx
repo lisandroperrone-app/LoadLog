@@ -25,11 +25,13 @@ import {
   deleteExerciseDocs,
   deleteSheetDocs,
   duplicateSheetDocs,
+  pasteExercisesToSheetDocs,
   promoteAlternativeDocs,
   renameSheetDoc,
   replaceTrackerStateDocs,
   saveWeeksBatch,
   subscribeToUserTracker,
+  updateExerciseDayDoc,
   updateExerciseDoc,
   updateExerciseNotesDoc,
   upsertEntryDoc,
@@ -41,6 +43,7 @@ import {
   ExerciseCategory,
   TrackerSheet,
   TrackerState,
+  WeekdayCode,
   WeeklyEntry,
 } from './types/tracker';
 import { loadTrackerState, saveTrackerState } from './utils/storage';
@@ -205,7 +208,6 @@ export default function App() {
       setState(resolvedState);
       saveTrackerState(resolvedState);
       setCloudReady(true);
-      setSyncError(null);
 
       if (!initialHydratedRef.current) {
         initialHydratedRef.current = true;
@@ -549,13 +551,115 @@ export default function App() {
     });
   };
 
+  const handleUpdateExerciseDay = (
+    exerciseId: string,
+    assignedDay: WeekdayCode | undefined
+  ) => {
+    if (!user || !isAuthorized) return;
+
+    setState((prev) => ({
+      ...prev,
+      exercises: prev.exercises.map((ex) =>
+        ex.id === exerciseId ? { ...ex, assignedDay } : ex
+      ),
+    }));
+
+    void updateExerciseDayDoc(user.uid, exerciseId, assignedDay).catch(() => {
+      setSyncError('Error al asignar el día en la nube.');
+    });
+  };
+
+  const handlePasteExerciseToSheet = async (
+    exerciseId: string,
+    targetSheetId: string
+  ): Promise<{ targetSheetName: string } | null> => {
+    if (!user || !isAuthorized) return null;
+    const sourceExercise = state.exercises.find((ex) => ex.id === exerciseId);
+    const targetSheet = state.sheets.find((s) => s.id === targetSheetId);
+    if (!sourceExercise || !targetSheet) return null;
+
+    const nowIso = new Date().toISOString();
+    const stamp = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+
+    const sourceExercises = sourceExercise.parentExerciseId
+      ? [sourceExercise]
+      : [
+          sourceExercise,
+          ...state.exercises.filter((ex) => ex.parentExerciseId === sourceExercise.id),
+        ];
+
+    const idMap = new Map<string, string>();
+    sourceExercises.forEach((ex, idx) => {
+      const prefix = ex.id.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 56) || 'ex';
+      idMap.set(ex.id, `${prefix}-p${idx}-${stamp}`);
+    });
+
+    const clonedExercises: Exercise[] = sourceExercises.map((ex) => ({
+      ...ex,
+      id: idMap.get(ex.id)!,
+      sheetId: targetSheetId,
+      parentExerciseId:
+        !sourceExercise.parentExerciseId && ex.parentExerciseId
+          ? idMap.get(ex.parentExerciseId)
+          : undefined,
+      createdAt: nowIso,
+    }));
+
+    const validWeekIds = new Set(state.weeks.map((w) => w.id));
+    const clonedEntries: WeeklyEntry[] = state.entries
+      .filter((en) => idMap.has(en.exerciseId) && validWeekIds.has(en.weekId))
+      .map((en) => {
+        const nextExId = idMap.get(en.exerciseId)!;
+        return {
+          ...en,
+          id: `${nextExId}__${en.weekId}`,
+          exerciseId: nextExId,
+          updatedAt: nowIso,
+        };
+      });
+
+    const startOrderIndex = state.exercises.length;
+    const clonedExIds = new Set(clonedExercises.map((ex) => ex.id));
+    const clonedEntryIds = new Set(clonedEntries.map((en) => en.id));
+
+    setState((prev) => ({
+      ...prev,
+      exercises: [...prev.exercises, ...clonedExercises],
+      entries: [...prev.entries, ...clonedEntries],
+    }));
+
+    try {
+      await pasteExercisesToSheetDocs(
+        user.uid,
+        clonedExercises,
+        startOrderIndex,
+        clonedEntries
+      );
+      setSyncError(null);
+      return { targetSheetName: targetSheet.name };
+    } catch {
+      setState((prev) => ({
+        ...prev,
+        exercises: prev.exercises.filter((ex) => !clonedExIds.has(ex.id)),
+        entries: prev.entries.filter((en) => !clonedEntryIds.has(en.id)),
+      }));
+      setSyncError('Error al pegar el ejercicio en la nueva hoja.');
+      return null;
+    }
+  };
+
   const handleDeleteExercise = (exerciseId: string) => {
     if (!user || !isAuthorized) return;
     const target = state.exercises.find((ex) => ex.id === exerciseId);
     if (!target) return;
 
+    const targetSheetId = target.sheetId ?? DEFAULT_SHEET_ID;
     const childAltIds = state.exercises
-      .filter((ex) => ex.parentExerciseId === exerciseId)
+      .filter(
+        (ex) =>
+          ex.parentExerciseId === exerciseId &&
+          (ex.sheetId ?? DEFAULT_SHEET_ID) === targetSheetId
+      )
       .map((ex) => ex.id);
     const exerciseIdsToDelete = [exerciseId, ...childAltIds];
     const deleteExSet = new Set(exerciseIdsToDelete);
@@ -943,6 +1047,8 @@ export default function App() {
                 <ExerciseWeightsView
                   exercise={detailExercise}
                   allExercises={sheetExercises}
+                  sheets={state.sheets}
+                  activeSheetId={activeSheetId}
                   weeks={state.weeks}
                   entries={state.entries}
                   activeWeekId={activeWeekId}
@@ -951,11 +1057,17 @@ export default function App() {
                     setSelectedExerciseId(id);
                     setDetailExerciseId(id);
                   }}
+                  onSwitchSheet={(sheetId) => {
+                    setActiveSheetId(sheetId);
+                    setDetailExerciseId(null);
+                  }}
                   onClickWeek={(exerciseId, weekId) =>
                     setLogModal({ isOpen: true, exerciseId, weekId })
                   }
                   onAppendWeeks={() => handleAppendWeeks(1)}
                   onUpdateExercise={handleUpdateExercise}
+                  onUpdateExerciseDay={handleUpdateExerciseDay}
+                  onPasteExerciseToSheet={handlePasteExerciseToSheet}
                   onDeleteExercise={handleDeleteExercise}
                   onAddNote={handleAddExerciseNote}
                   onDeleteNote={handleDeleteExerciseNote}

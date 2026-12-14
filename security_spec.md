@@ -7,6 +7,7 @@
 - Alternative `Exercise` records referencing `parentExerciseId` require that parent exercise to exist under the same user (`existsAfter`).
 - `minWeightKg` must be `>= 0` and `<= maxWeightKg` (`<= 2000`).
 - All IDs must match `^[a-zA-Z0-9_\-]+$` with length `1..128`.
+- Optional `Exercise.assignedDay` must be one of `['L', 'M', 'Mi', 'J', 'V', 'S', 'D']`.
 - `allow list` rules explicitly enforce `resource.data.ownerId == request.auth.uid`.
 
 ## 2. Adversarial Payloads ("Dirty Dozen")

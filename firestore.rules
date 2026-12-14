@@ -79,6 +79,7 @@ service cloud.firestore {
           'createdAt',
           'updatedAt',
           'notes',
+          'assignedDay',
           'parentExerciseId'
         ])
         && isValidId(data.ownerId)
@@ -106,6 +107,12 @@ service cloud.firestore {
           data.notes is list
           && data.notes.size() <= 30
           && (data.notes.size() == 0 || (data.notes[0] is string && data.notes[0].size() >= 1 && data.notes[0].size() <= 200))
+        ))
+        && (!('assignedDay' in data) || (
+          data.assignedDay is string
+          && data.assignedDay.size() >= 1
+          && data.assignedDay.size() <= 2
+          && data.assignedDay in ['L', 'M', 'Mi', 'J', 'V', 'S', 'D']
         ))
         && (!('parentExerciseId' in data) || (
           isValidId(data.parentExerciseId)
@@ -214,6 +221,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['assignedDay', 'updatedAt'])
           || incoming().diff(existing()).affectedKeys().hasOnly(['parentExerciseId', 'orderIndex', 'updatedAt'])
           || incoming().diff(existing()).affectedKeys().hasOnly([
             'sheetId',
@@ -223,6 +231,7 @@ service cloud.firestore {
             'equipment',
             'stepIncrementKg',
             'notes',
+            'assignedDay',
             'parentExerciseId',
             'orderIndex',
             'updatedAt'

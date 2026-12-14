@@ -21,11 +21,14 @@ import {
   ExerciseCategory,
   TrackerSheet,
   TrackerState,
+  WEEKDAY_CODES,
+  WeekdayCode,
   WeekColumn,
   WeeklyEntry,
 } from '../types/tracker';
 
 const SAFE_ID_REGEX = /^[a-zA-Z0-9_-]+$/;
+const VALID_WEEKDAYS = new Set<WeekdayCode>(WEEKDAY_CODES);
 
 function toSafeId(raw: string, fallbackPrefix: string): string {
   const cleaned = raw.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 120);
@@ -121,6 +124,11 @@ export function subscribeToUserTracker(
           equipment: (data.equipment ?? 'Barbell') as EquipmentType,
           stepIncrementKg: typeof data.stepIncrementKg === 'number' ? data.stepIncrementKg : 2.5,
           notes: rawNotes && rawNotes.length > 0 ? rawNotes : undefined,
+          assignedDay:
+            typeof data.assignedDay === 'string' &&
+            VALID_WEEKDAYS.has(data.assignedDay as WeekdayCode)
+              ? (data.assignedDay as WeekdayCode)
+              : undefined,
           parentExerciseId:
             typeof data.parentExerciseId === 'string' && data.parentExerciseId
               ? data.parentExerciseId
@@ -251,6 +259,9 @@ function buildExerciseDocPayload(
   if (cleanNotes) {
     payload.notes = cleanNotes;
   }
+  if (ex.assignedDay && VALID_WEEKDAYS.has(ex.assignedDay)) {
+    payload.assignedDay = ex.assignedDay;
+  }
   if (ex.parentExerciseId) {
     payload.parentExerciseId = toSafeId(ex.parentExerciseId, 'ex');
   }
@@ -296,69 +307,58 @@ export async function duplicateSheetDocs(
     const topLevel = clonedExercises.filter((ex) => !ex.parentExerciseId);
     const alternatives = clonedExercises.filter((ex) => Boolean(ex.parentExerciseId));
 
-    const phase1Ops: Array<() => { ref: ReturnType<typeof doc>; data: Record<string, unknown> }> = [
-      () => ({
-        ref: doc(db, 'users', uid, 'sheets', newSheetId),
-        data: {
-          name: newSheet.name.trim().slice(0, 60) || 'Hoja',
-          orderIndex: Math.min(1000, Math.max(0, sheetOrderIndex)),
-          ownerId: uid,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        },
-      }),
-      ...topLevel.map((ex, idx) => () => ({
-        ref: doc(db, 'users', uid, 'exercises', toSafeId(ex.id, 'ex')),
-        data: buildExerciseDocPayload(uid, ex, exerciseStartOrderIndex + idx),
-      })),
-      ...alternatives.map((ex, idx) => () => ({
-        ref: doc(db, 'users', uid, 'exercises', toSafeId(ex.id, 'ex')),
-        data: buildExerciseDocPayload(
-          uid,
-          ex,
-          exerciseStartOrderIndex + topLevel.length + idx
-        ),
-      })),
-    ];
+    const sheetBatch = writeBatch(db);
+    sheetBatch.set(doc(db, 'users', uid, 'sheets', newSheetId), {
+      name: newSheet.name.trim().slice(0, 60) || 'Hoja',
+      orderIndex: Math.min(1000, Math.max(0, sheetOrderIndex)),
+      ownerId: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await sheetBatch.commit();
 
-    const phase2Ops: Array<() => { ref: ReturnType<typeof doc>; data: Record<string, unknown> }> =
-      clonedEntries.map((en) => () => ({
-        ref: doc(
-          db,
-          'users',
-          uid,
-          'entries',
-          `${toSafeId(en.exerciseId, 'ex')}__${toSafeId(en.weekId, 'wk')}`
-        ),
-        data: buildEntryDocPayload(uid, en),
-      }));
-
-    if (phase1Ops.length + phase2Ops.length <= 400) {
+    for (let i = 0; i < topLevel.length; i += 5) {
+      const chunk = topLevel.slice(i, i + 5);
       const batch = writeBatch(db);
-      for (const build of [...phase1Ops, ...phase2Ops]) {
-        const { ref, data } = build();
-        batch.set(ref, data);
-      }
-      await batch.commit();
-      return;
-    }
-
-    for (let i = 0; i < phase1Ops.length; i += 400) {
-      const chunk = phase1Ops.slice(i, i + 400);
-      const batch = writeBatch(db);
-      for (const build of chunk) {
-        const { ref, data } = build();
-        batch.set(ref, data);
-      }
+      chunk.forEach((ex, idx) => {
+        batch.set(
+          doc(db, 'users', uid, 'exercises', toSafeId(ex.id, 'ex')),
+          buildExerciseDocPayload(uid, ex, exerciseStartOrderIndex + i + idx)
+        );
+      });
       await batch.commit();
     }
 
-    for (let i = 0; i < phase2Ops.length; i += 400) {
-      const chunk = phase2Ops.slice(i, i + 400);
+    for (let i = 0; i < alternatives.length; i += 4) {
+      const chunk = alternatives.slice(i, i + 4);
       const batch = writeBatch(db);
-      for (const build of chunk) {
-        const { ref, data } = build();
-        batch.set(ref, data);
+      chunk.forEach((ex, idx) => {
+        batch.set(
+          doc(db, 'users', uid, 'exercises', toSafeId(ex.id, 'ex')),
+          buildExerciseDocPayload(
+            uid,
+            ex,
+            exerciseStartOrderIndex + topLevel.length + i + idx
+          )
+        );
+      });
+      await batch.commit();
+    }
+
+    for (let i = 0; i < clonedEntries.length; i += 4) {
+      const chunk = clonedEntries.slice(i, i + 4);
+      const batch = writeBatch(db);
+      for (const en of chunk) {
+        batch.set(
+          doc(
+            db,
+            'users',
+            uid,
+            'entries',
+            `${toSafeId(en.exerciseId, 'ex')}__${toSafeId(en.weekId, 'wk')}`
+          ),
+          buildEntryDocPayload(uid, en)
+        );
       }
       await batch.commit();
     }
@@ -457,15 +457,96 @@ export async function updateExerciseNotesDoc(
   exerciseId: string,
   notes: string[] | undefined
 ): Promise<void> {
-  const path = `users/${uid}/exercises/${exerciseId}`;
+  const safeId = toSafeId(exerciseId, 'ex');
+  const path = `users/${uid}/exercises/${safeId}`;
   try {
     const cleanNotes = sanitizeExerciseNotes(notes);
-    await updateDoc(doc(db, 'users', uid, 'exercises', exerciseId), {
+    await updateDoc(doc(db, 'users', uid, 'exercises', safeId), {
       notes: cleanNotes ? cleanNotes : deleteField(),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateExerciseDayDoc(
+  uid: string,
+  exerciseId: string,
+  assignedDay: WeekdayCode | undefined
+): Promise<void> {
+  const safeId = toSafeId(exerciseId, 'ex');
+  const path = `users/${uid}/exercises/${safeId}`;
+  try {
+    await updateDoc(doc(db, 'users', uid, 'exercises', safeId), {
+      assignedDay:
+        assignedDay && VALID_WEEKDAYS.has(assignedDay) ? assignedDay : deleteField(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function pasteExercisesToSheetDocs(
+  uid: string,
+  clonedExercises: Exercise[],
+  exerciseStartOrderIndex: number,
+  clonedEntries: WeeklyEntry[]
+): Promise<void> {
+  if (clonedExercises.length === 0) return;
+  const path = `users/${uid}`;
+  try {
+    const topLevel = clonedExercises.filter((ex) => !ex.parentExerciseId);
+    const alternatives = clonedExercises.filter((ex) => Boolean(ex.parentExerciseId));
+
+    for (let i = 0; i < topLevel.length; i += 5) {
+      const chunk = topLevel.slice(i, i + 5);
+      const batch = writeBatch(db);
+      chunk.forEach((ex, idx) => {
+        batch.set(
+          doc(db, 'users', uid, 'exercises', toSafeId(ex.id, 'ex')),
+          buildExerciseDocPayload(uid, ex, exerciseStartOrderIndex + i + idx)
+        );
+      });
+      await batch.commit();
+    }
+
+    for (let i = 0; i < alternatives.length; i += 4) {
+      const chunk = alternatives.slice(i, i + 4);
+      const batch = writeBatch(db);
+      chunk.forEach((ex, idx) => {
+        batch.set(
+          doc(db, 'users', uid, 'exercises', toSafeId(ex.id, 'ex')),
+          buildExerciseDocPayload(
+            uid,
+            ex,
+            exerciseStartOrderIndex + topLevel.length + i + idx
+          )
+        );
+      });
+      await batch.commit();
+    }
+
+    for (let i = 0; i < clonedEntries.length; i += 4) {
+      const chunk = clonedEntries.slice(i, i + 4);
+      const batch = writeBatch(db);
+      for (const en of chunk) {
+        batch.set(
+          doc(
+            db,
+            'users',
+            uid,
+            'entries',
+            `${toSafeId(en.exerciseId, 'ex')}__${toSafeId(en.weekId, 'wk')}`
+          ),
+          buildEntryDocPayload(uid, en)
+        );
+      }
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
 
@@ -633,7 +714,7 @@ export async function replaceTrackerStateDocs(
     const topLevelExercises = nextState.exercises.filter((ex) => !ex.parentExerciseId);
     const altExercises = nextState.exercises.filter((ex) => Boolean(ex.parentExerciseId));
 
-    const phase1Ops: Array<() => { ref: ReturnType<typeof doc>; data: Record<string, unknown> }> = [
+    const metaOps: Array<() => { ref: ReturnType<typeof doc>; data: Record<string, unknown> }> = [
       ...nextState.sheets.map((sh, idx) => () => ({
         ref: doc(db, 'users', uid, 'sheets', toSafeId(sh.id, 'sheet')),
         data: {
@@ -652,34 +733,10 @@ export async function replaceTrackerStateDocs(
           createdAt: serverTimestamp(),
         },
       })),
-      ...topLevelExercises.map((ex, idx) => () => ({
-        ref: doc(db, 'users', uid, 'exercises', toSafeId(ex.id, 'ex')),
-        data: buildExerciseDocPayload(uid, ex, idx),
-      })),
-      ...altExercises.map((ex, idx) => () => ({
-        ref: doc(db, 'users', uid, 'exercises', toSafeId(ex.id, 'ex')),
-        data: buildExerciseDocPayload(uid, ex, topLevelExercises.length + idx),
-      })),
     ];
 
-    const phase2Ops: Array<() => { ref: ReturnType<typeof doc>; data: Record<string, unknown> }> =
-      nextState.entries.map((en) => () => ({
-        ref: doc(db, 'users', uid, 'entries', toSafeId(en.id, 'entry')),
-        data: buildEntryDocPayload(uid, en),
-      }));
-
-    if (phase1Ops.length + phase2Ops.length <= 400) {
-      const batch = writeBatch(db);
-      for (const build of [...phase1Ops, ...phase2Ops]) {
-        const { ref, data } = build();
-        batch.set(ref, data);
-      }
-      await batch.commit();
-      return;
-    }
-
-    for (let i = 0; i < phase1Ops.length; i += 400) {
-      const chunk = phase1Ops.slice(i, i + 400);
+    for (let i = 0; i < metaOps.length; i += 400) {
+      const chunk = metaOps.slice(i, i + 400);
       const batch = writeBatch(db);
       for (const build of chunk) {
         const { ref, data } = build();
@@ -688,12 +745,44 @@ export async function replaceTrackerStateDocs(
       await batch.commit();
     }
 
-    for (let i = 0; i < phase2Ops.length; i += 400) {
-      const chunk = phase2Ops.slice(i, i + 400);
+    for (let i = 0; i < topLevelExercises.length; i += 5) {
+      const chunk = topLevelExercises.slice(i, i + 5);
       const batch = writeBatch(db);
-      for (const build of chunk) {
-        const { ref, data } = build();
-        batch.set(ref, data);
+      chunk.forEach((ex, idx) => {
+        batch.set(
+          doc(db, 'users', uid, 'exercises', toSafeId(ex.id, 'ex')),
+          buildExerciseDocPayload(uid, ex, i + idx)
+        );
+      });
+      await batch.commit();
+    }
+
+    for (let i = 0; i < altExercises.length; i += 4) {
+      const chunk = altExercises.slice(i, i + 4);
+      const batch = writeBatch(db);
+      chunk.forEach((ex, idx) => {
+        batch.set(
+          doc(db, 'users', uid, 'exercises', toSafeId(ex.id, 'ex')),
+          buildExerciseDocPayload(uid, ex, topLevelExercises.length + i + idx)
+        );
+      });
+      await batch.commit();
+    }
+
+    for (let i = 0; i < nextState.entries.length; i += 4) {
+      const chunk = nextState.entries.slice(i, i + 4);
+      const batch = writeBatch(db);
+      for (const en of chunk) {
+        batch.set(
+          doc(
+            db,
+            'users',
+            uid,
+            'entries',
+            `${toSafeId(en.exerciseId, 'ex')}__${toSafeId(en.weekId, 'wk')}`
+          ),
+          buildEntryDocPayload(uid, en)
+        );
       }
       await batch.commit();
     }

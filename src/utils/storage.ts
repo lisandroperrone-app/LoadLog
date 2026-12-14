@@ -7,6 +7,8 @@ import {
   ExerciseCategory,
   TrackerSheet,
   TrackerState,
+  WEEKDAY_CODES,
+  WeekdayCode,
   WeeklyEntry,
 } from '../types/tracker';
 import { formatShortDate, formatWeightValue } from './weight';
@@ -28,6 +30,8 @@ const VALID_CATEGORIES = new Set<ExerciseCategory>([
   'Arms',
   'Core',
 ]);
+
+const VALID_WEEKDAYS = new Set<WeekdayCode>(WEEKDAY_CODES);
 
 function normalizeCategory(raw: unknown): ExerciseCategory {
   if (typeof raw === 'string' && VALID_CATEGORIES.has(raw as ExerciseCategory)) {
@@ -63,6 +67,10 @@ function normalizeExercises(rawExercises: unknown[]): Exercise[] {
         equipment: (typeof item.equipment === 'string' ? item.equipment : 'Barbell') as EquipmentType,
         stepIncrementKg: typeof item.stepIncrementKg === 'number' ? item.stepIncrementKg : 2.5,
         notes: rawNotes && rawNotes.length > 0 ? rawNotes : undefined,
+        assignedDay:
+          typeof item.assignedDay === 'string' && VALID_WEEKDAYS.has(item.assignedDay as WeekdayCode)
+            ? (item.assignedDay as WeekdayCode)
+            : undefined,
         parentExerciseId:
           typeof item.parentExerciseId === 'string' && item.parentExerciseId
             ? item.parentExerciseId

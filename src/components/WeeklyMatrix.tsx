@@ -759,6 +759,15 @@ export function WeeklyMatrix({
                       className="absolute inset-0 rounded-2xl cursor-pointer focus-visible:outline-2 focus-visible:outline-orange-500"
                     />
 
+                    {ex.assignedDay && (
+                      <span
+                        aria-label={`Día asignado: ${ex.assignedDay}`}
+                        className={`pointer-events-none absolute top-1.5 right-3 z-20 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-md text-[10px] font-bold leading-none tracking-tight ${catStyle.tabBarBgClass} ${catStyle.textClass}`}
+                      >
+                        {ex.assignedDay}
+                      </span>
+                    )}
+
                     <div className="relative z-10 pointer-events-none px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3">
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 min-w-0">
@@ -807,7 +816,9 @@ export function WeeklyMatrix({
                       <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
                         {renderWeightSummary(ex.id, catStyle)}
                         <ChevronRight
-                          className={`w-4 h-4 shrink-0 transition-transform group-hover:translate-x-0.5 ${catStyle.mutedTextClass}`}
+                          className={`w-4 h-4 shrink-0 transition-transform group-hover:translate-x-0.5 ${catStyle.mutedTextClass} ${
+                            ex.assignedDay ? 'mt-4' : ''
+                          }`}
                           aria-hidden="true"
                         />
                       </div>
@@ -828,8 +839,17 @@ export function WeeklyMatrix({
                             <button
                               type="button"
                               onClick={() => onSelectExercise(alt.id)}
-                              className={`flex-1 min-w-0 pl-4 pr-2 py-3 rounded-l-2xl flex items-center justify-between gap-3 text-left group cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-orange-500 ${altStyle.hoverBgClass}`}
+                              className={`relative flex-1 min-w-0 pl-4 pr-2 py-3 rounded-l-2xl flex items-center justify-between gap-3 text-left group cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-orange-500 ${altStyle.hoverBgClass}`}
                             >
+                              {alt.assignedDay && (
+                                <span
+                                  aria-label={`Día asignado: ${alt.assignedDay}`}
+                                  className={`pointer-events-none absolute top-1.5 right-2 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-md text-[10px] font-bold leading-none tracking-tight ${altStyle.tabBarBgClass} ${altStyle.textClass}`}
+                                >
+                                  {alt.assignedDay}
+                                </span>
+                              )}
+
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-center gap-1.5 min-w-0">
                                   <AlternativeIcon
@@ -858,7 +878,9 @@ export function WeeklyMatrix({
                               <div className="flex items-center gap-2 shrink-0">
                                 {renderWeightSummary(alt.id, altStyle)}
                                 <ChevronRight
-                                  className={`w-4 h-4 shrink-0 transition-transform group-hover:translate-x-0.5 ${altStyle.mutedTextClass}`}
+                                  className={`w-4 h-4 shrink-0 transition-transform group-hover:translate-x-0.5 ${altStyle.mutedTextClass} ${
+                                    alt.assignedDay ? 'mt-4' : ''
+                                  }`}
                                   aria-hidden="true"
                                 />
                               </div>

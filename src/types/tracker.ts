@@ -10,6 +10,10 @@ export type EquipmentType = 'Barbell' | 'Dumbbell' | 'Machine' | 'Cable' | 'Body
 
 export type EntryIconId = 'failure' | 'step_regression' | 'next_up' | 'next_down';
 
+export type WeekdayCode = 'L' | 'M' | 'Mi' | 'J' | 'V' | 'S' | 'D';
+
+export const WEEKDAY_CODES: readonly WeekdayCode[] = ['L', 'M', 'Mi', 'J', 'V', 'S', 'D'];
+
 export const DEFAULT_SHEET_ID = 'sheet-1';
 
 export interface TrackerSheet {
@@ -27,6 +31,7 @@ export interface Exercise {
   equipment: EquipmentType;
   stepIncrementKg: number;
   notes?: string[];
+  assignedDay?: WeekdayCode;
   parentExerciseId?: string;
   createdAt: string;
 }

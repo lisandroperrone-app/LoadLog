@@ -78,6 +78,11 @@
           "type": "array",
           "description": "List of form cues or notes attached to the exercise."
         },
+        "assignedDay": {
+          "type": "string",
+          "enum": ["L", "M", "Mi", "J", "V", "S", "D"],
+          "description": "Optional weekday initial assigned to the exercise."
+        },
         "parentExerciseId": {
           "type": "string",
           "maxLength": 128,
