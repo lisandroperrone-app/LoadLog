@@ -1,3 +1,5 @@
+import type { Exercise, WeekdayCode, WeeklyEntry } from '../types/tracker';
+
 export function roundToQuarterKg(value: number): number {
   return Math.round(value * 4) / 4;
 }
@@ -67,3 +69,58 @@ export function getIsoWeekId(isoMonday: string): string {
   const weekNo = Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
   return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
 }
+
+const JS_DAY_TO_WEEKDAY: Record<number, WeekdayCode> = {
+  0: 'D',
+  1: 'L',
+  2: 'M',
+  3: 'Mi',
+  4: 'J',
+  5: 'V',
+  6: 'S',
+};
+
+export const WEEKDAY_LABELS: Record<WeekdayCode, string> = {
+  L: 'Lunes',
+  M: 'Martes',
+  Mi: 'Miércoles',
+  J: 'Jueves',
+  V: 'Viernes',
+  S: 'Sábado',
+  D: 'Domingo',
+};
+
+export function getWeekdayCodeFromDate(date: Date): WeekdayCode {
+  return JS_DAY_TO_WEEKDAY[date.getDay()] ?? 'L';
+}
+
+export function getWeekdayCodeFromIso(iso: string | undefined): WeekdayCode | undefined {
+  if (!iso) return undefined;
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return undefined;
+  return getWeekdayCodeFromDate(parsed);
+}
+
+export function getExerciseDisplayDay(
+  exercise: Exercise,
+  entries: WeeklyEntry[]
+): WeekdayCode | undefined {
+  if (exercise.assignedDay) {
+    return exercise.assignedDay;
+  }
+
+  let latestEntry: WeeklyEntry | null = null;
+  let latestTime = -Infinity;
+  for (const entry of entries) {
+    if (entry.exerciseId !== exercise.id) continue;
+    const t = Date.parse(entry.updatedAt);
+    const score = Number.isNaN(t) ? 0 : t;
+    if (score >= latestTime) {
+      latestTime = score;
+      latestEntry = entry;
+    }
+  }
+
+  return latestEntry ? getWeekdayCodeFromIso(latestEntry.updatedAt) : undefined;
+}
+

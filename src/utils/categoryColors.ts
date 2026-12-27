@@ -28,6 +28,8 @@ export interface CategoryTagStyle {
   fieldTextClass: string;
   fieldBorderClass: string;
   primaryActionClass: string;
+  softIconBgClass: string;
+  softIconTextClass: string;
 }
 
 export const CATEGORY_TAG_STYLES: Record<ExerciseCategory, CategoryTagStyle> = {
@@ -59,6 +61,8 @@ export const CATEGORY_TAG_STYLES: Record<ExerciseCategory, CategoryTagStyle> = {
     fieldTextClass: 'text-white placeholder:text-white/60',
     fieldBorderClass: 'border-white/20',
     primaryActionClass: 'bg-white text-slate-900 hover:bg-white/90',
+    softIconBgClass: 'bg-rose-100/80',
+    softIconTextClass: 'text-[#B4436C]',
   },
   Back: {
     isDark: true,
@@ -88,6 +92,8 @@ export const CATEGORY_TAG_STYLES: Record<ExerciseCategory, CategoryTagStyle> = {
     fieldTextClass: 'text-white placeholder:text-white/60',
     fieldBorderClass: 'border-white/20',
     primaryActionClass: 'bg-white text-slate-900 hover:bg-white/90',
+    softIconBgClass: 'bg-sky-100/90',
+    softIconTextClass: 'text-[#04395E]',
   },
   Shoulders: {
     isDark: true,
@@ -117,6 +123,8 @@ export const CATEGORY_TAG_STYLES: Record<ExerciseCategory, CategoryTagStyle> = {
     fieldTextClass: 'text-white placeholder:text-white/65',
     fieldBorderClass: 'border-white/25',
     primaryActionClass: 'bg-white text-slate-900 hover:bg-white/90',
+    softIconBgClass: 'bg-emerald-100/80',
+    softIconTextClass: 'text-[#3F7259]',
   },
   Legs: {
     isDark: false,
@@ -146,6 +154,8 @@ export const CATEGORY_TAG_STYLES: Record<ExerciseCategory, CategoryTagStyle> = {
     fieldTextClass: 'text-slate-900 placeholder:text-slate-500',
     fieldBorderClass: 'border-indigo-300/80',
     primaryActionClass: 'bg-slate-900 text-white hover:bg-slate-800',
+    softIconBgClass: 'bg-[#D4DCFF]/75',
+    softIconTextClass: 'text-[#3F51B5]',
   },
   Arms: {
     isDark: false,
@@ -175,6 +185,8 @@ export const CATEGORY_TAG_STYLES: Record<ExerciseCategory, CategoryTagStyle> = {
     fieldTextClass: 'text-slate-950 placeholder:text-slate-600',
     fieldBorderClass: 'border-yellow-600/30',
     primaryActionClass: 'bg-slate-900 text-white hover:bg-slate-800',
+    softIconBgClass: 'bg-amber-100/90',
+    softIconTextClass: 'text-[#9A7400]',
   },
   Core: {
     isDark: true,
@@ -204,6 +216,8 @@ export const CATEGORY_TAG_STYLES: Record<ExerciseCategory, CategoryTagStyle> = {
     fieldTextClass: 'text-white placeholder:text-white/60',
     fieldBorderClass: 'border-white/20',
     primaryActionClass: 'bg-white text-slate-900 hover:bg-white/90',
+    softIconBgClass: 'bg-slate-200/80',
+    softIconTextClass: 'text-[#334155]',
   },
 };
 

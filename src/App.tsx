@@ -47,12 +47,33 @@ import {
   WeeklyEntry,
 } from './types/tracker';
 import { loadTrackerState, saveTrackerState } from './utils/storage';
-import { addDaysIso, getIsoWeekId, getMondayOfIsoWeek } from './utils/weight';
+import {
+  addDaysIso,
+  getIsoWeekId,
+  getMondayOfIsoWeek,
+  getWeekdayCodeFromDate,
+  getWeekdayCodeFromIso,
+} from './utils/weight';
 
 function getDefaultActiveWeekId(next: TrackerState): string {
   const loggedWeekIds = new Set(next.entries.map((e) => e.weekId));
   const latestLogged = [...next.weeks].reverse().find((w) => loggedWeekIds.has(w.id));
   return latestLogged?.id ?? next.weeks[0]?.id ?? '';
+}
+
+function getLatestSheetId(sheets: TrackerSheet[]): string {
+  if (sheets.length === 0) return DEFAULT_SHEET_ID;
+  let latest = sheets[sheets.length - 1];
+  let latestTime = Date.parse(latest.createdAt);
+  for (let i = sheets.length - 2; i >= 0; i--) {
+    const candidate = sheets[i];
+    const t = Date.parse(candidate.createdAt);
+    if (!Number.isNaN(t) && (Number.isNaN(latestTime) || t > latestTime)) {
+      latest = candidate;
+      latestTime = t;
+    }
+  }
+  return latest.id;
 }
 
 function isStandaloneMode(): boolean {
@@ -106,9 +127,10 @@ export default function App() {
 
   const [activeSection, setActiveSection] = useState<NavSection>('grid');
   const [activeSheetId, setActiveSheetId] = useState<string>(
-    () => state.sheets[0]?.id ?? DEFAULT_SHEET_ID
+    () => getLatestSheetId(state.sheets)
   );
   const [categoryFilter, setCategoryFilter] = useState<ExerciseCategory | 'All'>('All');
+  const [dayFilter, setDayFilter] = useState<WeekdayCode | 'All'>('All');
   const [selectedExerciseId, setSelectedExerciseId] = useState<string>(
     () => state.exercises[0]?.id ?? ''
   );
@@ -211,7 +233,7 @@ export default function App() {
 
       if (!initialHydratedRef.current) {
         initialHydratedRef.current = true;
-        const initialSheetId = resolvedState.sheets[0]?.id ?? DEFAULT_SHEET_ID;
+        const initialSheetId = getLatestSheetId(resolvedState.sheets);
         setActiveSheetId(initialSheetId);
         const firstInSheet = resolvedState.exercises.find(
           (ex) => (ex.sheetId ?? DEFAULT_SHEET_ID) === initialSheetId
@@ -229,7 +251,7 @@ export default function App() {
       state.sheets.length > 0 &&
       !state.sheets.some((sheet) => sheet.id === activeSheetId)
     ) {
-      setActiveSheetId(state.sheets[0].id);
+      setActiveSheetId(getLatestSheetId(state.sheets));
     }
   }, [state.sheets, activeSheetId]);
 
@@ -357,7 +379,9 @@ export default function App() {
   const handleSaveEntry = (entryData: Omit<WeeklyEntry, 'id' | 'updatedAt'>) => {
     if (!user || !isAuthorized) return;
     const id = `${entryData.exerciseId}__${entryData.weekId}`;
-    const nowIso = new Date().toISOString();
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const entryDay = getWeekdayCodeFromDate(now);
     const exists = state.entries.some(
       (e) => e.exerciseId === entryData.exerciseId && e.weekId === entryData.weekId
     );
@@ -370,7 +394,10 @@ export default function App() {
               : e
           )
         : [...prev.entries, { id, ...entryData, updatedAt: nowIso }];
-      return { ...prev, entries: nextEntries };
+      const nextExercises = prev.exercises.map((ex) =>
+        ex.id === entryData.exerciseId ? { ...ex, assignedDay: entryDay } : ex
+      );
+      return { ...prev, exercises: nextExercises, entries: nextEntries };
     });
     setSelectedExerciseId(entryData.exerciseId);
     setActiveWeekId(entryData.weekId);
@@ -378,18 +405,45 @@ export default function App() {
     void upsertEntryDoc(user.uid, entryData, exists).catch(() => {
       setSyncError('Error al guardar el peso en la nube.');
     });
+    void updateExerciseDayDoc(user.uid, entryData.exerciseId, entryDay).catch(() => {
+      setSyncError('Error al actualizar el día del ejercicio en la nube.');
+    });
   };
 
   const handleDeleteEntry = (exerciseId: string, weekId: string) => {
     if (!user || !isAuthorized) return;
+    const remainingEntries = state.entries.filter(
+      (e) => !(e.exerciseId === exerciseId && e.weekId === weekId)
+    );
+    let latestRemaining: WeeklyEntry | null = null;
+    let latestTime = -Infinity;
+    for (const entry of remainingEntries) {
+      if (entry.exerciseId !== exerciseId) continue;
+      const t = Date.parse(entry.updatedAt);
+      const score = Number.isNaN(t) ? 0 : t;
+      if (score >= latestTime) {
+        latestTime = score;
+        latestRemaining = entry;
+      }
+    }
+    const nextDay = latestRemaining
+      ? getWeekdayCodeFromIso(latestRemaining.updatedAt)
+      : undefined;
+
     setState((prev) => ({
       ...prev,
+      exercises: prev.exercises.map((ex) =>
+        ex.id === exerciseId ? { ...ex, assignedDay: nextDay } : ex
+      ),
       entries: prev.entries.filter(
         (e) => !(e.exerciseId === exerciseId && e.weekId === weekId)
       ),
     }));
     void deleteEntryDoc(user.uid, exerciseId, weekId).catch(() => {
       setSyncError('Error al eliminar el registro en la nube.');
+    });
+    void updateExerciseDayDoc(user.uid, exerciseId, nextDay).catch(() => {
+      setSyncError('Error al actualizar el día del ejercicio en la nube.');
     });
   };
 
@@ -548,24 +602,6 @@ export default function App() {
       equipment: updates.equipment,
     }).catch(() => {
       setSyncError('Error al actualizar el ejercicio en la nube.');
-    });
-  };
-
-  const handleUpdateExerciseDay = (
-    exerciseId: string,
-    assignedDay: WeekdayCode | undefined
-  ) => {
-    if (!user || !isAuthorized) return;
-
-    setState((prev) => ({
-      ...prev,
-      exercises: prev.exercises.map((ex) =>
-        ex.id === exerciseId ? { ...ex, assignedDay } : ex
-      ),
-    }));
-
-    void updateExerciseDayDoc(user.uid, exerciseId, assignedDay).catch(() => {
-      setSyncError('Error al asignar el día en la nube.');
     });
   };
 
@@ -867,7 +903,7 @@ export default function App() {
     }));
 
     if (activeSheetId === sheetId) {
-      setActiveSheetId(remainingSheets[0].id);
+      setActiveSheetId(getLatestSheetId(remainingSheets));
     }
     if (detailExerciseId && deleteExSet.has(detailExerciseId)) {
       setDetailExerciseId(null);
@@ -886,7 +922,7 @@ export default function App() {
   const handleReplaceState = (next: TrackerState) => {
     if (!user || !isAuthorized) return;
     const previous = state;
-    const nextSheetId = next.sheets[0]?.id ?? DEFAULT_SHEET_ID;
+    const nextSheetId = getLatestSheetId(next.sheets);
     setState(next);
     setActiveSheetId(nextSheetId);
     const firstInSheet = next.exercises.find(
@@ -1014,6 +1050,16 @@ export default function App() {
       <TopBar
         activeSection={activeSection}
         onNavigate={handleNavigate}
+        sheets={state.sheets}
+        activeSheetId={activeSheetId}
+        onSelectSheet={(sheetId) => {
+          setActiveSheetId(sheetId);
+          setDetailExerciseId(null);
+        }}
+        onCreateSheet={handleCreateSheet}
+        onRenameSheet={handleRenameSheet}
+        onDuplicateSheet={handleDuplicateSheet}
+        onDeleteSheet={handleDeleteSheet}
         userEmail={user.email}
         onSignOut={handleSignOut}
       />
@@ -1066,7 +1112,6 @@ export default function App() {
                   }
                   onAppendWeeks={() => handleAppendWeeks(1)}
                   onUpdateExercise={handleUpdateExercise}
-                  onUpdateExerciseDay={handleUpdateExerciseDay}
                   onPasteExerciseToSheet={handlePasteExerciseToSheet}
                   onDeleteExercise={handleDeleteExercise}
                   onAddNote={handleAddExerciseNote}
@@ -1084,21 +1129,13 @@ export default function App() {
                 />
               ) : (
                 <WeeklyMatrix
-                  sheets={state.sheets}
-                  activeSheetId={activeSheetId}
-                  onSelectSheet={(sheetId) => {
-                    setActiveSheetId(sheetId);
-                    setDetailExerciseId(null);
-                  }}
-                  onCreateSheet={handleCreateSheet}
-                  onRenameSheet={handleRenameSheet}
-                  onDuplicateSheet={handleDuplicateSheet}
-                  onDeleteSheet={handleDeleteSheet}
                   exercises={sheetExercises}
                   weeks={state.weeks}
                   entries={state.entries}
                   categoryFilter={categoryFilter}
                   onChangeCategoryFilter={setCategoryFilter}
+                  dayFilter={dayFilter}
+                  onChangeDayFilter={setDayFilter}
                   selectedExerciseId={selectedExerciseId}
                   onSelectExercise={(id) => {
                     setSelectedExerciseId(id);

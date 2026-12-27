@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowUpDown,
-  CalendarDays,
   CalendarPlus,
   Check,
   ChevronRight,
@@ -18,8 +17,6 @@ import {
   Exercise,
   ExerciseCategory,
   TrackerSheet,
-  WEEKDAY_CODES,
-  WeekdayCode,
   WeekColumn,
   WeeklyEntry,
 } from '../types/tracker';
@@ -29,6 +26,7 @@ import {
   formatDeltaKg,
   formatShortDate,
   formatWeightRangeValues,
+  getExerciseDisplayDay,
   getMondayOfIsoWeek,
 } from '../utils/weight';
 import { ExerciseProgressionGraph } from './ExerciseProgressionGraph';
@@ -60,7 +58,6 @@ interface ExerciseWeightsViewProps {
     exerciseId: string,
     updates: { name: string; category: ExerciseCategory; equipment: EquipmentType }
   ) => void;
-  onUpdateExerciseDay: (exerciseId: string, assignedDay: WeekdayCode | undefined) => void;
   onPasteExerciseToSheet: (
     exerciseId: string,
     targetSheetId: string
@@ -87,7 +84,6 @@ export function ExerciseWeightsView({
   onClickWeek,
   onAppendWeeks,
   onUpdateExercise,
-  onUpdateExerciseDay,
   onPasteExerciseToSheet,
   onDeleteExercise,
   onAddNote,
@@ -99,7 +95,7 @@ export function ExerciseWeightsView({
   const [noteInput, setNoteInput] = useState('');
   const [extraFutureWeeks, setExtraFutureWeeks] = useState(0);
   const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
-  const [menuSubView, setMenuSubView] = useState<'day' | 'paste' | null>(null);
+  const [menuSubView, setMenuSubView] = useState<'paste' | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [pasteFeedback, setPasteFeedback] = useState<{
     sheetId: string;
@@ -246,6 +242,10 @@ export function ExerciseWeightsView({
 
   const catStyle = getCategoryTagStyle(exercise.category);
   const notes = exercise.notes ?? [];
+  const displayDay = useMemo(
+    () => getExerciseDisplayDay(exercise, entries),
+    [exercise, entries]
+  );
 
   const handleSubmitNote = (e: React.FormEvent) => {
     e.preventDefault();
@@ -441,66 +441,6 @@ export function ExerciseWeightsView({
                           <button
                             type="button"
                             role="menuitem"
-                            aria-expanded={menuSubView === 'day'}
-                            onClick={() => {
-                              setConfirmDelete(false);
-                              setMenuSubView((prev) => (prev === 'day' ? null : 'day'));
-                            }}
-                            className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center justify-between gap-2 cursor-pointer"
-                          >
-                            <span className="flex items-center gap-2">
-                              <CalendarDays
-                                className="w-3.5 h-3.5 text-slate-500 shrink-0"
-                                aria-hidden="true"
-                              />
-                              <span>Asignar día</span>
-                            </span>
-                            {exercise.assignedDay && (
-                              <span className="font-mono text-[11px] font-bold text-slate-900 bg-slate-100 px-1.5 py-0.5 rounded">
-                                {exercise.assignedDay}
-                              </span>
-                            )}
-                          </button>
-
-                          {menuSubView === 'day' && (
-                            <div
-                              role="group"
-                              aria-label="Seleccionar día"
-                              className="px-2.5 py-2 mx-2 mb-1 rounded-lg bg-slate-50 border border-slate-200/80 grid grid-cols-7 gap-1"
-                            >
-                              {WEEKDAY_CODES.map((dayCode) => {
-                                const isAssigned = exercise.assignedDay === dayCode;
-                                return (
-                                  <button
-                                    key={dayCode}
-                                    type="button"
-                                    aria-pressed={isAssigned}
-                                    onClick={() => {
-                                      onUpdateExerciseDay(
-                                        exercise.id,
-                                        isAssigned ? undefined : dayCode
-                                      );
-                                      setMenuPos(null);
-                                      setMenuSubView(null);
-                                    }}
-                                    className={`h-7 rounded-md text-[11px] font-bold transition-colors cursor-pointer flex items-center justify-center ${
-                                      isAssigned
-                                        ? 'bg-slate-900 text-white'
-                                        : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
-                                    }`}
-                                  >
-                                    {dayCode}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
-
-                        <div>
-                          <button
-                            type="button"
-                            role="menuitem"
                             aria-expanded={menuSubView === 'paste'}
                             onClick={() => {
                               setConfirmDelete(false);
@@ -639,12 +579,12 @@ export function ExerciseWeightsView({
                 </p>
               </div>
 
-              {exercise.assignedDay && (
+              {displayDay && (
                 <span
-                  aria-label={`Día asignado: ${exercise.assignedDay}`}
+                  aria-label={`Día de último registro: ${displayDay}`}
                   className={`shrink-0 inline-flex items-center justify-center min-w-[26px] h-[26px] px-1.5 rounded-lg text-xs font-bold leading-none ${catStyle.tabBarBgClass} ${catStyle.textClass}`}
                 >
-                  {exercise.assignedDay}
+                  {displayDay}
                 </span>
               )}
             </div>
